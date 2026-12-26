@@ -1,0 +1,48 @@
+export const pi=Math.PI,rad=pi/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),round=(x,d=3)=>+x.toFixed(d)
+const defaults={L:105,D:67,H:135,t:.5,basis:'make',comp:1,glue:14,tongue:17,gap:.6,bleed:3,safe:4,angle:18,reach:21,slot:.85,depth:28,window:60,roof:36,flap:16,
+ stockW:1092,stockH:787,margin:10,spacing:6,grain:'free',qty:1000,productL:0,productD:0,productH:0,
+ paper:'silk',color:'#12534a',ink:'#ffdf9c',art:'mountain',brand:'山岚',caption:'MISTY PEAKS',sub:'高山乌龙茶',printScale:100,logoX:0,logoY:0,logoAngle:0,logoMode:'front',logo:'',light:100,back:'#eef0f2',rough:57,showInside:false}
+export const numKeys=Object.keys(defaults).filter(k=>typeof defaults[k]==='number')
+export const limits={L:[30,800],D:[20,600],H:[15,850],t:[.15,6],comp:[0,3],glue:[5,65],tongue:[4,90],gap:[.1,10],bleed:[0,12],safe:[0,20],angle:[-15,42],reach:[4,85],slot:[.2,12],depth:[10,190],window:[25,85],roof:[10,220],flap:[4,65],stockW:[100,5000],stockH:[100,5000],margin:[0,100],spacing:[0,70],qty:[1,1000000],productL:[0,1500],productD:[0,1500],productH:[0,1500],rough:[2,100],light:[35,180],printScale:[10,230],logoX:[-70,70],logoY:[-70,70],logoAngle:[-180,180]}
+const item=(id,name,type,dim,note,attrs={})=>({id,name,type,cat:({FL:'花锁',TR:'盘盒',ML:'运输',SC:'运输',TU:'折叠'})[id.slice(0,2)]||'异形',note,...attrs,defaults:{...defaults,...dim}})
+export const catalog=[
+item('FL06','六瓣花锁盒','flower',{L:60,H:75},'沿同一方向依次搭瓣，抬起首瓣，把末瓣送入首瓣下方。',{n:6}),
+item('TU01','反插舌盒','tuck',{},'上盖连后板，底盖连前板。先折防尘翼，再插主舌。'),
+item('TR04','天地盖礼盒','tray',{L:160,D:110,H:55,depth:30},'托盘四角糊合，盖从顶部套入。试装四角叠厚和脱盖阻力。',{lid:true}),
+item('TR06','抽屉套盒','tray',{L:165,D:95,H:45,gap:1},'内托糊角，外套糊口留在侧壁。沿长边抽拉复查松紧。',{drawer:true}),
+item('TR08','翼插翻盖盒','tray',{L:180,D:120,H:52,t:.7,tongue:24},'四角糊合，将两侧盖翼和前舌插入盘内。',{hinge:true,wings:true}),
+item('ML01','卷边飞机盒','tray',{L:205,D:135,H:48,t:1.4,gap:.7,tongue:30},'先竖前后墙，短耳收进两侧回折壁。将四个凸舌压进底板槽，再插入盖翼及前舌。',{roll:true,hinge:true,wings:true}),
+item('FL04','四瓣花锁盒','flower',{L:92,H:80,reach:26},'对角定位锁点，按顺序窝入，观察切口根部是否撕裂。',{n:4}),
+item('TU02','同向插舌盒','tuck',{L:95,D:50,H:155},'上下主盖同接后板，正面无主盖铰线。',{straight:true}),
+item('TU03','开窗插盒','tuck',{L:105,D:50,H:160},'正面切空，若需贴窗膜请预留边框和内贴粘接区。',{win:true}),
+item('TR01','四角糊盘','tray',{L:154,D:104,H:40},'长壁两端糊耳折入短壁内，压紧固定。'),
+item('FL08','八瓣花锁盒','flower',{L:46,H:78,reach:16,t:.4,slot:.7,flap:14},'八片同时向内预弯，顺次窝进，复核中心叠厚。',{n:8}),
+item('TU04','挂孔展示盒','tuck',{L:94,D:42,H:134,depth:34},'一体挂片留直，主盖由前向后插合。挂载能力需另做试验。',{hang:true}),
+item('TU05','双端糊封盒','seal',{L:144,D:56,H:186},'先折短翼，再折内盖和外盖，在重叠带内施胶封合。'),
+item('TU06','两端通套','sleeve',{L:110,D:42,H:148},'按内装物外廓加间隙后定尺寸，两端敞口，糊侧缝。'),
+item('TU07','展示开窗套','sleeve',{L:106,D:40,H:145},'正面镂空，组装后确认窗口对图和框边强度。',{win:true}),
+item('TR02','双折边托盘','tray',{L:165,D:100,H:42},'四角糊耳固定，长壁回折形成双层，回折边留厚度间隔。',{double:true}),
+item('TR03','取物口托盘','tray',{L:156,D:104,H:48},'带半圆指口的陈列托盘，糊角后检查取物空间。',{notch:true}),
+item('TR05','全罩天地盒','tray',{L:142,D:92,H:70,gap:1},'全深盖两侧设指口，试装时校核放气和开盖阻力。',{lid:true,deep:true}),
+item('TR07','书式翻盖盒','tray',{L:185,D:126,H:42,tongue:24},'盘背连盖，前舌插入。需封签时另计贴签面积。',{hinge:true}),
+item('TR09','开窗连盖盒','tray',{L:192,D:124,H:50,tongue:22},'盖板开窗，先贴内膜再组盘，确认折线与胶区避让。',{hinge:true,win:true}),
+item('ML02','免胶锁边盘','tray',{L:163,D:115,H:36,t:1.1,gap:.65},'四角耳夹在双层侧壁内。沿桥宽预折后，将两侧各两个凸舌压进盘底开槽。',{roll:true}),
+item('ML03','开窗飞机盒','tray',{L:210,D:140,H:56,t:1.2,gap:.75,tongue:32},'开窗盖配双侧插翼。卷边锁紧四角后再合盖，复核侧翼避让和开窗框强度。',{roll:true,hinge:true,wings:true,win:true}),
+item('SC01','对口开槽箱','rsc',{L:310,D:220,H:190,t:3,glue:35,gap:1.5,paper:'kraft'},'短摇盖先折，长摇盖居中对口，需胶带封箱。尺寸补偿按楞型复核。'),
+item('SC02','全叠开槽箱','rsc',{L:300,D:165,H:160,t:2.3,glue:32,gap:1.5,paper:'kraft'},'内摇盖先收，再逐一合上全叠外盖，复核盖层补偿。',{over:true}),
+item('SC03','半开槽箱','rsc',{L:285,D:195,H:160,t:2.5,glue:32,gap:1.2,paper:'kraft'},'仅底部对口封合，顶部敞开，可另配罩盖。',{open:true}),
+item('SC04','双提孔箱','rsc',{L:325,D:210,H:198,t:3,glue:32,gap:1.2,paper:'kraft'},'两端开圆角提孔，按承重需求另加补强片并做提拉试验。',{handle:true}),
+item('SP03','三棱柱盒','poly',{L:98,H:175},'上下三角盖与短翼糊封。先预折各条棱线，再合围。',{n:3}),
+item('SP06','六棱柱盒','poly',{L:56,H:125},'六边形整盖与短翼糊封，从对边向内压合。',{n:6}),
+item('SP08','八棱柱盒','poly',{L:47,H:114,flap:14},'多棱筒围合后将短翼内折，双端胶封。',{n:8}),
+item('PY04','方底束带盒','pyramid',{L:110,H:125,slot:4},'四片斜壁靠拢，顶孔穿绳收束。另备丝带。',{n:4}),
+item('PY03','三角束口盒','pyramid',{L:125,H:108,slot:4},'三角底，三片斜壁向心合拢后穿绳。',{n:3}),
+item('GB01','屋脊礼盒','gable',{L:132,D:78,H:95,roof:42,depth:30},'山墙直立，斜顶两面合拢，在屋脊对贴提片。提孔须试提。',{handleTop:true})
+]
+export const find=id=>catalog.find(d=>d.id===id)||catalog[0]
+export const fresh=id=>{const c=find(id);return {id:c.id,...c.defaults,...c.type==='rsc'?{color:'#bf996d',ink:'#492e1e',rough:91,stockW:1450,stockH:1050}:{},title:c.name}}
+export function dimensions(s,c=find(s.id)){
+ const k=s.t*s.comp, off=s.basis==='inner'?k:s.basis==='outer'?-k:0,a=c.n?Math.tan(pi/c.n):1
+ const L=s.L+a*off,D=c.n?L/a:s.D+off,H=s.H+off
+ return {L,D,H,k,inner:[L-a*k,D-k,H-k],outer:[L+a*k,D+k,H+k],make:[L,D,H]}
+}

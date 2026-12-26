@@ -1,0 +1,22 @@
+{
+  "name": "foldlab-carton",
+  "version": "1.0.0",
+  "description": "Parametric paper packaging workbench",
+  "scripts": {
+    "test": "node test/check.mjs",
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@phosphor-icons/core": "2.1.1",
+    "clipper-lib": "6.4.2",
+    "fflate": "0.8.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>折序 FoldLab · 包装结构工作台</title>
+<style>/*STYLES*/</style></head>
+<body>
+<header>
+ <div class="brand"><span class="symbol"><svg viewBox="0 0 40 40"><path fill="#255deb" d="M20 1 38 10 20 19 2 10Z"/><path fill="#173fa7" d="M2 13 18.5 21.25V39L2 30.5Z"/><path fill="#4688ff" d="M38 13 21.5 21.25V39L38 30.5V24L28 29V25L38 20Z"/><path fill="#92c2ff" d="m20 1 18 9-12 6Z"/></svg></span>折序 <span>FoldLab</span></div>
+ <div class="project"><input id="title" aria-label="项目名称" maxlength="42" value="六瓣花锁盒"><button data-do="rename" title="修改名称" data-i="pencil-simple"></button></div>
+ <div class="modes" id="view"><button data-view="die"><i data-i="bounding-box"></i>刀版</button><button data-view="both" class="on"><i data-i="columns"></i>双视图</button><button data-view="box"><i data-i="cube"></i>成盒</button></div>
+ <div class="action"><button data-do="undo" title="撤销 Ctrl+Z" data-i="arrow-counter-clockwise"></button><button data-do="redo" title="重做 Ctrl+Y" data-i="arrow-clockwise"></button><em></em><button data-do="help" title="使用说明与设计依据" data-i="question"></button><button data-do="open" title="打开本地项目" data-i="folder-open"></button><button data-do="save" title="保存项目 Ctrl+S" data-i="floppy-disk"></button><button data-do="export" class="primary"><i data-i="download-simple"></i>导出<i data-i="caret-down"></i></button></div>
+</header>
+<main>
+ <aside id="library">
+  <div class="libhead"><h2>盒型库<span id="amount"></span></h2><button class="mobile" data-do="close" data-i="x"></button><label class="search"><i data-i="magnifying-glass"></i><input type="search" id="query" placeholder="搜索盒型或编号" aria-label="搜索盒型"></label><div class="cats"></div></div>
+  <div id="items"></div>
+ </aside>
+ <div id="views" data-view="both">
+  <section class="die">
+   <div class="viewBar"><strong><i data-i="blueprint"></i>平面刀版</strong><div id="piece"></div><div class="end"><button title="两点测距" data-do="measure" data-i="ruler"></button><button title="图层显示" data-do="layers" data-i="stack"></button><button data-do="die" title="单独查看刀版" data-i="arrows-out-simple"></button></div></div>
+   <div id="paper"><div id="net"></div><div id="distance"></div></div>
+   <div id="zoombar" class="float"><button data-do="minus" data-i="minus" title="缩小"></button><button data-do="fit" id="zoom" title="适合窗口">100%</button><button data-do="plus" data-i="plus" title="放大"></button><em></em><button data-do="fit" data-i="corners-out" title="复位"></button></div>
+   <div id="legend"></div>
+  </section>
+  <section class="box">
+   <div class="viewBar"><strong><i data-i="cube"></i>成盒预览</strong><div class="end"><button title="相机角度与折轴" data-do="camera" data-i="video-camera"></button><button data-do="reset" title="重置视角" data-i="arrows-clockwise"></button><button data-do="box" title="单独查看成盒" data-i="arrows-out-simple"></button></div></div>
+   <div class="camselect"><select id="camera" aria-label="切换视角"><option value="iso">轴测图</option><option value="front">正视图</option><option value="side">侧视图</option><option value="top">俯视图</option><option value="under">底视图</option><option value="custom">自由视角</option></select></div>
+   <canvas id="scene"></canvas>
+   <div id="axis"></div>
+   <div id="player" class="float"><button data-do="play" title="播放成盒动画（空格）" id="play" data-i="play"></button><button data-do="flat" title="完全展开">展开</button><input id="progress" type="range" min="0" max="1000" value="1000" aria-label="成盒进度"><button data-do="fold" title="完全成盒">成盒</button><output id="percent">100%</output><em></em><button data-do="speed" title="动画速度" id="speed">1×</button></div>
+  </section>
+ </div>
+ <aside id="editor">
+  <div class="edhead"><h2 id="current"></h2><button data-do="restart" title="恢复本款初始参数" data-i="arrow-u-up-left"></button><button class="mobile" data-do="close" data-i="x"></button></div>
+  <div id="tabs"><button class="on" data-tab="size">结构</button><button data-tab="material">材质</button><button data-tab="art">图案</button><button data-tab="sheet">用纸</button></div>
+  <div id="fields"></div>
+  <button id="qc" data-do="qc"></button>
+ </aside>
+</main>
+<footer><button data-do="library" class="mobile"><i data-i="squares-four"></i>盒型库</button><div id="metrics"></div><div class="local"><i data-i="hard-drives"></i>本地处理 <em></em><button data-do="help">使用说明</button></div><button data-do="edit" class="mobile"><i data-i="sliders-horizontal"></i>参数</button></footer>
+<div id="cover" data-do="close"></div><div id="pop" hidden></div>
+<dialog id="modal"></dialog><div id="toast" role="status"></div>
+<input hidden type="file" id="open" accept=".json"><input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp">
+<script>/*APP*/</script></body></html>

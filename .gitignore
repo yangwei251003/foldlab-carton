@@ -1,0 +1,8 @@
+node_modules/
+build-qa/
+src/icons.json
+.DS_Store
+*.fold.json
+*.zip
+.env*
+Thumbs.db
