@@ -1,9 +1,9 @@
 {
   "name": "foldlab-carton",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Parametric paper packaging workbench",
   "scripts": {
-    "test": "node test/check.mjs && node test/engagement.mjs && node test/manufacturing.mjs && node test/twist.mjs && node test/petal-motion.mjs && node test/twist-motion.mjs && node test/press.mjs",
+    "test": "node test/check.mjs && node test/engagement.mjs && node test/manufacturing.mjs && node test/twist.mjs && node test/petal-motion.mjs && node test/twist-motion.mjs && node test/press.mjs && node test/crash.mjs && node test/crash-motion.mjs && node test/profiles.mjs && node test/petal-scan.mjs 200",
     "build": "node build.mjs"
   },
   "keywords": [],

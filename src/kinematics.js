@@ -1,5 +1,6 @@
 import {Matrix4,Vector3} from 'three'
 import {clamp,pi,rad} from './catalog.js'
+import {crashAngle,crashState} from './crash-motion.js'
 export const V=(x,y,z)=>new Vector3(x,y,z), M=()=>new Matrix4()
 export const smooth=(t,a=0,b=1)=>{let x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x)}
 const move=(x,y,z)=>M().makeTranslation(x,y,z)
@@ -40,18 +41,16 @@ export function foldedAngle(f,t){
     const lean=Math.atan2(run*(1-Math.cos(open)),length)
     return q*(f.deg+(open-lean)/rad)
   }
-  // The first petal stays raised for the final tuck. Keep every hinge
-  // exactly on its crease. The separate mesh bend is illustrative only.
-  const q=smooth(t,...f.timing)
-  if(f.role!=='petal'||f.pet!==0)return f.deg*q
-  return f.deg*(.945*q-.075*smooth(t,.82,.91)+.13*smooth(t,.935,1))
+  return f.deg*smooth(t,...f.timing)
 }
 export function pose(m,t,changes={}){
+  const crash=m.c?.auto?crashState(t):null
   return m.parts.map((part,partNo)=>{
     const matrices=[],angles=[]
     const mount=place(part,m,t)
     for(let f of part.faces){
-      const turn=changes[partNo+'-'+f.idx]??foldedAngle(f,t)
+      const regular=foldedAngle(f,t)
+      const turn=changes[partNo+'-'+f.idx]??(crash?crashAngle(f,part,crash,regular):regular)
       angles.push(turn)
       if(f.parent===null){matrices.push(mount);continue}
       const [[x,y],[u,v]]=f.axis,dir=V(u-x,y-v,0).normalize()

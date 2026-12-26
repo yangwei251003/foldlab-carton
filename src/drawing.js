@@ -29,7 +29,10 @@ export function diagram(p,s,opts={}){
   let content='<defs><pattern id="hatch" width="'+4*u+'" height="'+4*u+'" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line stroke="#a0aabd" stroke-width="'+u+'" y2="'+4*u+'"/></pattern></defs>'
   content+='<path fill="#fff" fill-rule="evenodd" d="'+p.cut.map(p=>line(p)).join('')+'"/>'
   if(opts.photo)content+='<defs><clipPath id="netclip"><path clip-rule="evenodd" d="'+p.cut.map(p=>line(p)).join('')+'"/></clipPath></defs><image href="'+opts.photo+'" x="'+b.x+'" y="'+b.y+'" width="'+b.w+'" height="'+b.h+'" preserveAspectRatio="none" clip-path="url(#netclip)"/>'
-  if(!opts.photo)content+=p.faces.filter(f=>f.role==='glue').map(f=>'<path d="'+line(f.p)+'" fill="url(#hatch)"/>').join('')
+  if(!opts.photo)content+=p.faces.filter(f=>f.role==='glue'&&!f.auto).map(f=>'<path d="'+line(f.p)+'" fill="url(#hatch)"/>').join('')
+  if(!opts.photo&&p.crash)for(const {zone,mate} of p.crash.pairs){
+    content+='<path d="'+line(zone)+'" fill="#ffc46377" stroke="#c27a14" stroke-width="'+u*.55+'"/><path d="'+line(mate)+'" fill="#6accc064" stroke="#118b82" stroke-width="'+u*.55+'"/>'
+  }
   if(opts.bleed!==false)content+=layer('BLEED',p.bleed,'#32a477',opts.screen?.95:.49*u,'',true,opts.screen)
   if(opts.safe)content+=layer('SAFE',p.safe,'#a26dca',opts.screen?1:.52*u,[2*u,2*u].join(' '),true,opts.screen)
   if(opts.cut!==false)content+=layer('CUT',p.cut.concat(p.slits||[]),'#255bd2',sw,'',true,opts.screen)

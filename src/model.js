@@ -3,6 +3,7 @@ import {pi,rad,round,dimensions,find} from './catalog.js'
 import {area,bounds,rect,createPart,arc,rounded,top,tongue,tab,union,offset,distance} from './geometry.js'
 import {tubePart} from './tube.js'
 import {twistPart} from './twist.js'
+import {crownFit} from './crown-fit.js'
 import {engagement} from './engagement.js'
 import {tuckEntry} from './kinematics.js'
 export * from './catalog.js'
@@ -139,16 +140,18 @@ function clearDimensions(s,c,d){
   }else{
     l-=t
     const ends=c.type==='sleeve'?0:c.open||c.type==='gable'?1:2
-    h-=ends*(c.over||c.type==='seal'?2:1)*t
+    if(c.auto)h-=(c.n?4:2)*t
+    else h-=ends*(c.over||c.type==='seal'?2:1)*t
     if(c.type==='tuck'||c.type==='gable'){
       const sides=c.type==='tuck'&&!c.straight&&!c.hang&&!c.lockTuck?2:1
-      w-=sides*(c.lockTuck?1.5*t:margin)
+      w-=sides*(c.lockTuck?(d.allowance??1.5*t):margin)
     }
   }
   return [l,w,h].map(a=>round(a,5))
 }
 export function build(s){
   const c=find(s.id),d=dimensions(s,c),parts=[],issues=[]
+  if(c.auto&&s.bite===0)d.autoBite=Math.round(.60*d.D)/2
   const {L,D,H,k,inner}=d, warn=(text,bad=false)=>issues.push({text,bad})
   if(Math.min(...inner)<5||Math.min(L,D,H)<=s.t*2+3)throw Error('尺寸太小，请减小纸厚或增大盒体')
   if(c.type==='tray'){
@@ -169,6 +172,12 @@ export function build(s){
     if(s.slot>L/6)throw Error('穿绳孔过大，请减小孔径')
     parts.push(pyramid(s,c,d))
   }else if(c.type==='twist'){
+    if(c.auto){
+      if(s.t<.2||s.t>1)warn('花盖自动底超出参考纸厚 0.20–1.00 mm，需另建试样。')
+      if(!d.observed)warn('当前补偿采用自定或推算值，先按本批纸张复测。')
+      if(d.out<0||d.high<0)warn('补偿导致外尺寸小于制造尺寸或内高过大，请修正系数和高度补偿。',true)
+      if(d.seam<s.t-.001)warn('末片收量小于一层纸厚，核对侧缝叠厚。')
+    }
     parts.push(twistPart(s,c,d,warn))
   }else{
     if(c.type==='flower'){
@@ -182,8 +191,10 @@ export function build(s){
     if(c.n&&s.flap>L*.37)warn('多边形短翼较长，请核对相邻翼搭接和避让。')
     if(s.glue>=Math.min(L,D)*.65)warn('糊口侵占相邻版面，请减小糊口。',true)
     if((c.type==='tuck'||c.type==='gable')&&s.tongue>=H*.92)warn('插舌接近或超过盒高。',true)
-    if(c.type==='tuck'&&(c.straight||c.hang||c.lockTuck)&&2*s.tongue>=H)warn('同侧上下舌相遇，请缩短插舌。',true)
+    if(!c.auto&&c.type==='tuck'&&(c.straight||c.hang||c.lockTuck)&&2*s.tongue>=H)warn('同侧上下舌相遇，请缩短插舌。',true)
     if(c.lockTuck){
+      if(d.allowance<s.t-1e-7)warn('盖面退让小于单层纸厚，插舌会侵入接收壁。',true)
+      if(d.seam>=D/3||d.allowance*3>=D)warn('末壁或盖面退让过大，请核对。',true)
       const wing=s.wing||Math.min(.63*D,.455*L)
       if(2*wing>=L)warn('两侧防尘翼相遇，请缩短侧翼长。',true)
       if(wing<=s.shoulder)warn('侧翼长没有超过锁肩宽，无法形成完整咬合。',true)
@@ -193,8 +204,12 @@ export function build(s){
     if(c.type==='seal'&&s.flap>.8*D)warn('封口搭接量已按侧宽限缩至 '+round(.8*D)+' mm。')
     if(c.type==='rsc'&&L<D)warn('短摇盖会互相重叠，请把较长一边设为长。',true)
     if(c.type==='gable'&&s.depth<18)warn('提片窄，先检查提孔边距。')
-    parts.push(tubePart(s,c,d))
+    parts.push(tubePart(s,c,d,false,warn))
   }
+  if(c.auto&&s.gap<s.t/2-1e-7)warn('底翼避让小于半纸厚，撑底会侵入邻壁，请加大避让。',true)
+  if(c.id==='TU08'&&s.profile==='card'&&!d.card)warn('白卡样本未覆盖该厚度，采用通用退让。')
+  if(c.lockTuck&&Math.abs(d.allowance-s.t)<1e-7)warn('盖面退让仅容一层纸厚，名义净隙为零。请试插，按实纸放宽。')
+  if(c.auto)warn('自动底按折轴和粘接区试算。动画不验证纸板回弹和锁紧力，须复测压平、撑开和实载。')
   if(s.t>1.4&&c.type!=='rsc')warn('厚板需试压，复核折弯补偿和各层净空。')
   if(s.bleed<3)warn('出血不足 3 mm，请核对印厂要求。')
   if(c.win&&Math.min(L,c.hinge?D:H)*(100-s.window)/200<s.safe)warn('窗口边框小于当前安全边距。')
@@ -205,7 +220,7 @@ export function build(s){
     if(!p.nest.count)warn(p.name+'超出当前纸张可排范围。')
     if(p.kind==='tray'&&c.type==='tray'&&s.glue*1.7>Math.min(p.pose.D*.43,p.pose.H*.93))warn(p.name+'角耳已按盘深和盘宽限缩，实长 '+round(Math.min(p.pose.D*.43,p.pose.H*.93),2)+' mm。')
   }
-  if(!c.n){
+  if(!c.n||c.auto){
     d.clear=clearDimensions(s,c,d)
     const goods=[s.productL,s.productD,s.productH]
     if(d.clear.some(a=>a<=0))warn('扣除叠层和插舌后净空不足，请增大盒体。',true)
@@ -213,6 +228,10 @@ export function build(s){
     else if(goods.some((a,i)=>a>d.clear[i]+1e-7))warn('内装物大于扣除糊耳、插舌及摇盖后的保守净空，请试装核对局部干涉。')
   }
   const m={c,s,d,parts,issues}
+  if(c.id==='AB04'){
+    m.crown=crownFit(parts[0])
+    if(m.crown.count<4)warn('四瓣未全部覆盖下一主片，请检查盖片宽高。',true)
+  }
   m.lock=engagement(m)
   if(m.lock&&m.lock.count<m.lock.n)warn('花锁槽口投影仅 '+m.lock.count+' / '+m.lock.n+' 组跨过邻瓣外缘，请调整槽长、角度或伸出量。',true)
   m.blocked=issues.some(i=>i.bad)

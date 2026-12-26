@@ -27,7 +27,10 @@ function makePlan(pet,slot,triangles){
   }
   function length(i,j){
     const [x,y]=xy[i],[u,v]=xy[j]
-    const d=(x-u)**2+(y-v)**2
+    // The two corners fold through the board thickness within a few
+    // millimetres. Refine there without densifying the full crease.
+    const corner=Math.min(y,v)<.022*pet.w&&Math.abs((x+u)/2-pet.O[0])>.46*pet.w
+    const d=((x-u)**2+(y-v)**2)*(corner?100:1)
     const r2=((x+u)*.5-pet.O[0])**2+((y+v)*.5-pet.O[1])**2
     return d>max2||d>min2+.16*r2?d:0
   }
@@ -174,15 +177,18 @@ export function preparePetal(T,geom,f,p,s){
     // cut*, so the two lips can straddle the preceding panel. Taper to the
     // rigid score. This illustrates layering, it is not a contact solver.
     const phi=(Math.atan2(y,x)-angle+tau)%tau
-    const hinge=ramp(y+pet.R,1e-4,.09*pet.w)
+    const hinge=ramp(y+pet.R,1e-4,.004*pet.w)
     // Near the wall, rotate the neutral height to the middle of the score.
     // All leaves use the same radial bias, so the pitch is unchanged.
     const neutral=(Math.PI/2-angle)*ramp(r,.42*pet.R,.9*pet.R)
-    const layer=hinge*(Math.PI+neutral-phi)/step
+    // Extra separation at the shoulders compensates for the converging
+    // crease endpoints. Keep the lock and its central pitch untouched.
+    const shoulder=1+.28*ramp(r,.40*pet.R,.90*pet.R)
+    const layer=hinge*shoulder*(Math.PI+neutral-phi)/step
     const root=ramp(r,0,Math.max(s.slot*3,pet.w*.08))
     data[3*i]=layer
     data[3*i+1]=layer*root
-    data[3*i+2]=hinge*ramp(y+pet.R,.1*pet.R,pet.R)
+    data[3*i+2]=1-ramp(r,.25*pet.R,.86*pet.R)
   }
   controls.set(mesh,{data})
   geom.dispose()
@@ -193,16 +199,16 @@ export function bendPetal(geom,pos,f,p,s,t){
   const state=controls.get(geom)
   if(!state)return
   const [a,b]=f.timing,q=(t-a)/(b-a)
-  const seat=ramp(q,.22,.89),lift=ramp(s.stackLift||0,0,100)
-  const spring=ramp(q,.16,.72)*(1-ramp(q,.82,1))
-  const held=f.pet===0?ramp(q,.16,.72)*(1-ramp(t,.94,1)):0
-  const open=Math.max(held,spring)
+  const seat=ramp(q,.22,.72),lift=ramp(s.stackLift||0,0,100)
+  // Keep previously tucked lips slightly sprung until the last leaf
+  // arrives. A shared radial profile seats all layers together.
+  const open=1-ramp(t,.94,1)
   const pet=p.pet,n=360/pet.beta
   // A 6% visual allowance keeps adjacent triangulated skins distinct.
   // Neither this nor the optional inspection spacing is a cutting allowance.
   const pitch=seat*s.t*1.06
-  const space=(seat*lift*.18+open*.072)*pet.w/n
-  const arch=(open*.034+held*.034)*pet.w
+  const space=seat*(lift*.18+open*.014)*pet.w/n
+  const arch=seat*open*.012*pet.w
   if(state.pitch===pitch&&state.space===space&&state.arch===arch)return
   state.pitch=pitch;state.space=space;state.arch=arch
   const v=geom.attributes.position,{data}=state

@@ -114,7 +114,7 @@ export function paint(p,s,img,max=2550,mask=false){
     const fw=Math.abs(turn)===1?h:w,fh=Math.abs(turn)===1?w:h
     c.fillStyle=c.strokeStyle=s.ink
     const face=['front','hero','side','back'].includes(f.role)
-    if(f.role==='glue'){c.fillStyle=mask?'#000':'#dbc7a6';c.fillRect(0,0,w,h)}
+    if(f.role==='glue'&&!f.auto){c.fillStyle=mask?'#000':'#dbc7a6';c.fillRect(0,0,w,h)}
     if(s.art==='mountain'&&face&&p.kind!=='wrap')mountains(c,s,f,fw,fh)
     if(s.art==='bloom'&&face)bloom(c,s,fw,fh,false)
     if(f.role==='twist'&&['mountain','bloom'].includes(s.art)){
@@ -142,6 +142,10 @@ export function paint(p,s,img,max=2550,mask=false){
       }else if(pyramid)drawFront(c,{...s,logoY:s.logoY+21,printScale:s.printScale*.54},f,fw,fh,img)
       else drawFront(c,s,f,fw,fh,img)
     c.restore()
+  }
+  if(p.crash)for(const pair of p.crash.pairs){
+    c.fillStyle=mask?'#000':'#f2e7d2'
+    c.beginPath();path(c,pair.mate);c.fill()
   }
   return a
 }

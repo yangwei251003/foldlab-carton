@@ -1,11 +1,12 @@
 import {pi,rad,round} from './catalog.js'
 import {createPart,rect,arc,rounded,tab,top,tongue,petal} from './geometry.js'
 import {tuckEntry} from './kinematics.js'
-export function tubePart(s,c,d,asWrap=false){
+import {addCrash} from './crash.js'
+export function tubePart(s,c,d,asWrap=false,warn=()=>{}){
   const {L,D,H}=d, n=asWrap?4:c.n||4
   const lock=c.lockTuck&&!asWrap,t=s.t
   const widths=Array.from({length:n},(_,i)=>i%2===0||c.n&&!asWrap?L:D)
-  if(lock)widths[3]-=t
+  if(lock)widths[3]-=d.seam??t
   const starts=widths.map((_,i)=>widths.slice(0,i).reduce((a,b)=>a+b,0))
   const k=asWrap?0:Math.floor(n/2)
   const part=createPart(asWrap?'外套':'盒坯',asWrap?'wrap':'tube',{L,D,H,x:starts[k],w:widths[k],n})
@@ -16,8 +17,9 @@ export function tubePart(s,c,d,asWrap=false){
   const box=asWrap||!c.n, fold=box&&!asWrap&&c.type!=='sleeve'
   const tuck=fold&&(c.type==='tuck'||c.type==='gable')
   const full=fold&&(c.over||c.type==='seal')
-  const allowance=lock?1.5*t:t+s.gap
+  const allowance=lock?(d.allowance??1.5*t):t+s.gap
   function drop(i,up){
+    if(c.auto&&!up)return 0
     if(lock)return i===2?0:t
     if(!fold||up&&(c.open||c.type==='gable'))return 0
     if(i%2)return (full?2:1)*t
@@ -26,7 +28,7 @@ export function tubePart(s,c,d,asWrap=false){
   const ys=widths.map((_,i)=>[drop(i,true),H-drop(i,false)])
   if(ys.some(([a,b])=>b-a<=0))throw Error('盒高不足以容纳内外摇盖错层，请增加盒高或减薄纸板')
   if(box){
-    part.fit=[lock?'末侧板净宽 '+round(D-t)+' mm，非主盖壁高 '+round(H-2*t)+' mm。':'侧糊耳折轴内退 '+round(t)+' mm，避开接缝叠层。']
+    part.fit=[lock?'末侧板净宽 '+round(widths[3])+' mm，非主盖壁高 '+round(H-(c.auto?1:2)*t)+' mm。':'侧糊耳折轴内退 '+round(t)+' mm，避开接缝叠层。']
     if(fold)part.fit.push('内翼压痕低于外盖 '+round((full?2:1)*t)+' mm。'+(full?'内主盖退一层纸厚。':''))
     if(tuck)part.fit.push('主盖轴距 '+round(D-allowance)+' mm，插舌中面距接收壁 '+round(allowance)+' mm。')
   }
@@ -88,7 +90,7 @@ export function tubePart(s,c,d,asWrap=false){
     // faces share its path, so it must be added AFTER outline union.
     const h=D-allowance,a=s.shoulder,w=L-2*a,C=s.tongue
     const profile=[[0,0],[L,0],[L,h+t],[L-a,h+t],[L-a,h],[a,h],[a,h+t],[0,h+t]]
-    const main=flap(2,up,()=>profile,'lid',[done-.23,done],90,{},0)
+    const main=flap(2,up,()=>profile,'lid',c.auto?[.86,1]:[done-.23,done],90,{},0)
     // The outer t at each shoulder is already cut by the perimeter.
     for(const [x,edge] of [[a,t],[L-a,L-t]]){
       const corner=main.xy([x,h+t])
@@ -96,26 +98,31 @@ export function tubePart(s,c,d,asWrap=false){
     }
     const r=Math.min(.12*(L-2*t),(C-t)*.65,10),b=a-t
     const tip=[[0,0],[w,0],[w,t],[w+b,t],...arc(w+b-r,C-r,r,0,pi/2),...arc(r-b,C-r,r,pi/2,pi),[-b,t],[0,t]]
-    child(main,main.xy([a,h]),main.xy([L-a,h]),tip,'tongue',[done-.27,done-.07],90,tuckEntry(main,h,C))
+    child(main,main.xy([a,h]),main.xy([L-a,h]),tip,'tongue',c.auto?[.835,.965]:[done-.27,done-.07],90,tuckEntry(main,h,C))
     part.dims.y.push(up?-h:H+h)
     // Local u runs from receiving wall to main hinge. The root sits
     // beneath the shoulder, then pulls away to leave the tongue clear.
     for(const j of [1,3]){
       const w=widths[j],x=starts[j],y=ys[j][up?0:1]
       const inset=j===1?t:0,lead=t+s.gap,step=allowance+s.gap
+      const u0=d.card?(j===1?d.card[1]:0):0,u1=d.card?w-d.card[2]:w
       const pocket=Math.min(wing*.45,a*.7),r=Math.min((wing-pocket)*.48,(w-inset-step-lead)*.28,9)
-      let p=[[0,0],[w,0],[w-lead,Math.min(wing*.35,lead*1.8)],[w-lead,wing],
+      const shoulderEdge=Math.min(u1,w-lead)
+      let p=[[u0,0],[u1,0],[shoulderEdge,Math.min(wing*.35,lead*1.8)],[shoulderEdge,wing],
         ...arc(inset+step+r,wing-r,r,pi/2,pi),[inset+step,pocket],[inset,pocket*.68]]
-      if((j===3)===up)p=p.map(([u,v])=>[w-u,v])
-      child(walls[j],up?[x,y]:[x+w,y],up?[x+w,y]:[x,y],p,'ear',[done-.34,done-.2])
+      const flip=(j===3)===up
+      const ua=flip?w-u1:u0,ub=flip?w-u0:u1
+      p=p.map(([u,v])=>[(flip?w-u:u)-ua,v])
+      child(walls[j],up?[x+ua,y]:[x+w-ua,y],up?[x+ub,y]:[x+w-ub,y],p,'ear',c.auto?[.81,.885]:[done-.34,done-.2])
     }
   }
   for(let up of [false,true]){
     let done=up?1:.715
+    if(!up&&c.auto){addCrash(part,s,c,d,walls,warn);continue}
     if(!up&&s.coupon)continue
     if(c.type==='flower'&&up){
       const pet=part.pet=petal(s,L,n)
-      for(let i=0;i<n;i++)flap(i,true,()=>pet.outline,'petal',[.545+.14*i/(n-1),.81+.17*i/(n-1)],90,{pet:i},0)
+      for(let i=0;i<n;i++)flap(i,true,()=>pet.outline,'petal',[.545+.455*i/(n-1+1.25),.545+.455*(i+1.25)/(n-1+1.25)],90,{pet:i},0)
     }else if(c.n){
       const m=up?0:k, R=D/2
       for(let i=0;i<n;i++)if(i!==m){

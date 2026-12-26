@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {build,fresh,clamp,rad} from './model.js'
 import {project,smooth,V} from './kinematics.js'
+import {updateCrash} from './crash-motion.js'
 import {updateTwist} from './twist-motion.js'
 import {finishMaterials} from './finishes.js'
 import {preparePetal,bendPetal} from './petal-motion.js'
@@ -113,7 +114,8 @@ export class Stage{
    const d=Math.min(window.devicePixelRatio,2)
    const W=override?.[0]||Math.round(a.clientWidth*d),H=override?.[1]||Math.round(a.clientHeight*d)
    if(!W||!H)return
-   const unfold=this.auto?smooth(t,0,.34):1,az=this.az-(m.c.n?21:32)*(1-unfold),el=clamp(this.el+((m.parts[0].kind==='tray'?90:0)-(m.c.type==='flower'?32:25))*(1-unfold),-90,90)
+   const unfold=this.auto?smooth(t,0,.34):1,az=this.az-(m.c.n?21:32)*(1-unfold)+(m.c.auto&&this.auto?180*(1-smooth(t,.29,.5)):0),el=clamp(this.el-(m.c.auto&&this.auto?68*smooth(t,.39,.58)*(1-smooth(t,.78,.91)):0)+((m.parts[0].kind==='tray'?90:0)-(m.c.type==='flower'?32:25))*(1-unfold),-90,90)
+   this.view={az,el}
    if(!this.renderer){
      a.width=W;a.height=H;raster(a,m,t,az,el,this.maps,false,this.changes,this.zoom);return
    }
@@ -147,7 +149,7 @@ export class Stage{
    let n=0
    this.scores.material.opacity=.49*(1-smooth(t,.48,m.c.type==='twist'?.65:.98))
    pr.list.forEach(({f,matrix,j},i)=>{
-     if(f.axis&&f.deg)for(let sign of [-1,1])for(let [x,y] of f.axis){
+     if(f.axis&&(f.deg||f.auto==='tab'))for(let sign of [-1,1])for(let [x,y] of f.axis){
        const v=V(x,-y,sign*.516*m.s.t).applyMatrix4(matrix)
        attr.setXYZ(n++,v.x,v.y,v.z)
      }
@@ -155,7 +157,8 @@ export class Stage{
      mesh.matrix.copy(matrix);mesh.matrixWorldNeedsUpdate=true
      if(f.role==='petal')bendPetal(mesh.geometry,mesh.userData.rest,f,m.parts[j],m.s,t)
    })
-   if(m.c.type==='twist')updateTwist(T,this.group,pr,m,t,this.changes)
+   if(m.c.auto)updateCrash(T,this.group,pr,m,t,this.changes)
+   if(m.c.type==='twist')updateTwist(T,this.group,pr,m,m.c.auto&&t<.70?0:t,this.changes)
    attr.needsUpdate=true
    this.scores.geometry.setDrawRange(0,n)
    r.render(this.scene,cam)

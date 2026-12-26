@@ -20,7 +20,7 @@ function shift(u,fold){
   return u<.5?2*u*fold:fold+(2*u-1)*(1-fold)
 }
 function grid(T,mesh,f,p,s){
-  const {R,S,n}=p.twist,N=steps,main=f.role==='twist',glue=!!f.topGlue
+  const {R,S,n}=p.twist,mid=f.mid??p.twist.mid??S/2,N=steps,main=f.role==='twist',glue=!!f.topGlue
   const x0=glue?0:f.ring*S
   const nodes=[],tri=[],outside=[],inside=[],rows=[]
   function node(x,y,fraction){
@@ -31,12 +31,12 @@ function grid(T,mesh,f,p,s){
     const v=j/N,row=[],prev=rows[j-1]
     for(let i=0;i<=(main||glue||j?N:0);i++){
       const u=i/N
-      if(main)row.push(node(v*S*.5*(1-u)+f.w*u,v*R))
+      if(main)row.push(node(v*mid*(1-u)+f.w*u,v*R))
       else if(glue){
         const w=-f.p[2][0],cut=R+f.p[2][1]
         const r=i===0?0:s.t/w+(1-s.t/w)*(i-1)/(N-1)
         row.push(node(-w*r,v*(R-cut*r)))
-      }else row.push(node(shift(u,.08)*v*S/2,v*R,u))
+      }else row.push(node(shift(u,.08)*v*mid,v*R,u))
       if(i&&j){
         const a=prev.length===1?prev[0]:prev[i-1],b=prev[i],c=row[i],d=row[i-1]
         if(b!==undefined)tri.push(a,b,c)
@@ -157,7 +157,8 @@ export function updateTwist(T,group,pr,m,t,changes){
     for(const item of items)redraw(item,true)
     return
   }
-  const {R,S,n}=p.twist,delta=Math.PI/n,thick=m.s.t
+  const {R,S,n,mid=S/2}=p.twist,delta=Math.PI/n,thick=m.s.t
+  const crash=m.c.id==='AB04'
   const up=new T.Vector3(0,1,0)
   const frames=main.map(({mesh,f})=>{
     const basis=mesh.matrix
@@ -174,15 +175,36 @@ export function updateTwist(T,group,pr,m,t,changes){
   }
   if(!seam.Z)seam.Z=seam.X.clone().cross(up)
   const close=Math.max(0,Math.min(1,frames[0].Z.y))
-  const seat=ramp(close,.83,1),turn=ramp(close,0,.14)
+  const seat=crash?ramp(close,.70,.93):ramp(close,.83,1),turn=ramp(close,0,.14)
   const sin=Math.sin(2*delta),cos=Math.cos(2*delta)
   const band=.13*S,tab=glue?-glue.f.p[2][0]:0
+  const thicknessRise=ramp(t,.70,.81)
+  const seamHeight=(x,y)=>thicknessRise*thick*1.1*ramp(y,0,.03*S)*ramp(x,S-tab-band,S-tab)
+  if(crash&&t<.81){
+    for(const item of items){
+      redraw(item,true)
+      if(item!==main[n-1])continue
+      const attr=item.mesh.geometry.attributes.position
+      for(let j=0;j<item.refs.length;j++){
+        const q=item.nodes[item.refs[j][0]]
+        attr.setZ(j,attr.getZ(j)+seamHeight(q.x,q.y))
+      }
+      item.mesh.geometry.computeVertexNormals()
+    }
+    return
+  }
+  // The compensated four-panel crown has different top corners at the
+  // seam. Across the centre the order must change continuously. Keep
+  // this transition at least 18 calipers wide to bound its slope.
+  const transition=Math.max(.075*S,18*thick)
+  const abLayer=(x,y)=>seat*thick*2.55*Math.max(-1,Math.min(1,(x-S/2)/transition))*ramp(y,0,.04*S)
   // Along the side seam a narrow glued strip adds one more ply.
   const seamLift=(x,y)=>seat*thick*1.1*ramp(y,0,band)*ramp(x,S-tab-band,S-tab)
   // Local angular layer order of the closed crown. Each main sheet is
   // separated by two plies, with a reverse fold in between. Both offsets
   // converge to the common centreline at the crease. Inspection only.
   function height(x,y,w,reverse){
+    if(crash)return abLayer(x,y)
     const u=(reverse?-x*cos+y*sin:x)-S*.5
     const v=(reverse?x*sin+y*cos:y)-R
     const r=Math.hypot(u,v)
@@ -197,7 +219,7 @@ export function updateTwist(T,group,pr,m,t,changes){
     a.ray=a.Y.clone().addScaledVector(a.X,close*Math.tan(delta)).normalize()
     a.turn=Math.acos(Math.max(-1,Math.min(1,-a.Z.dot(prev.Z))))
     const inward=a.X.clone().multiplyScalar(Math.cos(delta)).addScaledVector(a.Y,-Math.sin(delta))
-    a.diag=a.Z.clone().lerp(inward,ramp(close,.87,1)).normalize()
+    a.diag=crash?a.Z:a.Z.clone().lerp(inward,ramp(close,.87,1)).normalize()
     a.side=prev.Z.clone().add(a.Z).normalize().lerp(prev.X,turn).normalize()
     a.base=prev.X.clone().add(a.X).cross(up).normalize()
   }
@@ -206,12 +228,21 @@ export function updateTwist(T,group,pr,m,t,changes){
     for(const q of item.nodes){
       q.point=a.A.clone().addScaledVector(a.X,q.x).addScaledVector(a.Y,q.y)
       q.point.y+=height(q.x,q.y,a.w,false)
-      if(i===n-1)q.point.y+=seamLift(q.x,q.y)
-      if(item.f.capRadius&&q.y>R){
+      if(i===n-1){
+        if(crash)q.point.addScaledVector(a.Z,seamHeight(q.x,q.y))
+        else q.point.y+=seamLift(q.x,q.y)
+      }
+      q.normal=a.Z
+      if(crash&&item.f.capRadius&&q.y>R&&close>.3){
+        // Tilt each cap point about its own chord foot, preserving that
+        // distance throughout the turn instead of raising it vertically.
+        const r=item.f.capRadius,d=q.y-R,b=(.27-.08*d/r)*ramp(close,.3,1)
+        q.point.addScaledVector(a.Y,d*(Math.cos(b)-1)).addScaledVector(a.Z,d*Math.sin(b))
+        q.normal=a.Z.clone().multiplyScalar(Math.cos(b)).addScaledVector(a.Y,-Math.sin(b))
+      }else if(!crash&&item.f.capRadius&&q.y>R){
         const r=item.f.capRadius
         q.point.y+=seat*(.16*r+thick)*Math.sin((q.y-R)*Math.PI/(2*r))
       }
-      q.normal=a.Z
     }
     for(const k of item.left)item.nodes[k].normal=a.diag
     if(i!==n-1)for(const k of item.right)item.nodes[k].normal=next.side
@@ -222,10 +253,17 @@ export function updateTwist(T,group,pr,m,t,changes){
     const item=fold[i],a=frames[i],prev=i?frames[i-1]:seam
     // Track the moving ray with a column of vertices. Move their UVs by
     // the same amount so the print stays registered on the paper.
-    const split=Math.max(.08,Math.min(.92,close))
+    // Reserve the first column for the return fold near the glue line.
+    function near(u,w){
+      const k=steps*u/2,r=Math.min(w*.14,1.1*thick),h=steps/2
+      const x=k<=1?r*k:r+(w-r)*(k-1)/(h-1)
+      return w*u+(x-w*u)*ramp(close,.05,.3)
+    }
+    const tip=item.f.mid??mid
+    const split=crash?Math.max(.08,Math.min(.995,close*R*Math.tan(delta)/tip)):Math.max(.08,Math.min(.92,close))
     for(const q of item.nodes){
-      const reach=q.y*Math.tan(delta),x=q.live=reach*shift(q.fraction,split)
-      const distance=close*reach-x
+      const reach=q.y*tip/R,x=q.live=crash&&q.fraction<=.5?near(2*q.fraction,reach*split):reach*shift(q.fraction,split)
+      const distance=close*q.y*Math.tan(delta)-x
       q.point=distance>0?
         a.A.clone().addScaledVector(prev.X,-x).addScaledVector(prev.Y,q.y):
         a.A.clone().addScaledVector(a.X,x).addScaledVector(a.Y,q.y)
@@ -233,10 +271,20 @@ export function updateTwist(T,group,pr,m,t,changes){
       // the visual thickness offset into the ordered stack as it seats.
       const folded=ramp(distance,-.08*reach-.001,.08*reach+.001)
       const ply=i?1:2-ramp(x,tab,tab+band)
-      const clearance=ply*turn*(1-seat)*thick*1.15*ramp(x,0,.06*S)*ramp(reach-x,0,.06*S)
+      const clearance=crash?turn*(1-seat)*thick*1.2*ramp(x,0,2*thick)*ramp(reach-x,0,.045*S):
+        ply*turn*(1-seat)*thick*1.15*ramp(x,0,.06*S)*ramp(reach-x,0,.06*S)
       q.point.addScaledVector(prev.Z,-clearance)
-      q.point.y+=height(x,q.y,a.w,true)
-      q.normal=a.Z.clone().applyAxisAngle(a.ray,a.turn*folded)
+      if(crash){
+        // Fold the triangle into the space between both neighbouring
+        // panels. The two free heights meet the actual hinge vertices.
+        const lower=abLayer(reach,Math.min(x,q.y)),upper=abLayer(S,q.y)
+        const blend=(abLayer(S-x,q.y)+abLayer(q.y,x))/2
+        const foldMix=ramp(distance,-1.4*thick,1.4*thick),weight=ramp(x,0,1.3*thick)
+        q.point.y+=(lower*(1-foldMix)+blend*foldMix)*weight+upper*(1-weight)
+        const k=ramp(Math.abs(distance),1.4*thick,0)*seat*ramp(q.y,0,.04*S)
+        q.point.addScaledVector(a.X,.07*thick*k).addScaledVector(a.Y,-.07*thick*k)
+      }else q.point.y+=height(x,q.y,a.w,true)
+      q.normal=a.Z.clone().applyAxisAngle(a.ray,a.turn*(crash?ramp(distance,-thick,thick):folded))
     }
     for(let j=0;j<=steps;j++){
       const diagonal=main[i].nodes[main[i].left[j]]
@@ -247,7 +295,7 @@ export function updateTwist(T,group,pr,m,t,changes){
         left.point=join.point;left.normal=join.normal
       }else{
         left.point=a.A.clone().addScaledVector(prev.Y,left.y)
-        left.point.y+=height(left.x,left.y,a.w,true)
+        left.point.y+=crash?height(S,left.y,prev.w,false):height(left.x,left.y,a.w,true)
         left.normal=j?a.side:a.base
       }
     }
@@ -256,8 +304,11 @@ export function updateTwist(T,group,pr,m,t,changes){
     const first=fold[0],origin=frames[0]
     for(const q of glue.nodes){
       q.point=origin.A.clone().addScaledVector(seam.Y,q.y).addScaledVector(seam.X,q.x)
-      q.point.y+=height(Math.min(S+q.x,seam.w),q.y,seam.w,false)+seamLift(S+q.x,q.y)
-      q.point.addScaledVector(seam.Z,-1.1*thick*roll*ramp(-q.x,0,thick))
+      if(crash)q.point.y+=abLayer(S+q.x,q.y)
+      else{
+        q.point.y+=height(Math.min(S+q.x,seam.w),q.y,seam.w,false)+seamLift(S+q.x,q.y)
+        q.point.addScaledVector(seam.Z,-1.1*thick*roll*ramp(-q.x,0,thick))
+      }
       q.normal=seam.Z
     }
     for(let j=0;j<=steps;j++){
@@ -265,5 +316,13 @@ export function updateTwist(T,group,pr,m,t,changes){
       q.point=link.point;q.normal=link.normal
     }
   }
-  for(const item of items)redraw(item,false,thick)
+  for(const item of items){
+    if(crash&&t<.825){
+      const mat=item.mesh.matrix,N=new T.Vector3().setFromMatrixColumn(mat,2)
+      for(const q of item.nodes){
+        q.normal=q.normal.clone().lerp(N,1-ramp(t,.81,.825)).normalize()
+      }
+    }
+    redraw(item,false,thick)
+  }
 }

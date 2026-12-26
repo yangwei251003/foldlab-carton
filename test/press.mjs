@@ -17,7 +17,7 @@ for(const id of ['FL04','FL06','FL08']){
  assert.throws(()=>packet(fail))
  const work=spec(build({...s,testNote:'<img src=x onerror=1>',cycles:6,trial:'pass'}))
  assert(!work.includes('<img src=x')&&work.includes('手工试锁通过')&&work.includes('6 次'))
- assert.equal(JSON.parse(json(s)).version,2)
+ assert.equal(JSON.parse(json(s)).version,3)
  for(const angles of [false,true]){
   const zip=unzipSync(trialPack({...s,cycles:6,testNote:'old',trial:'pass'},angles))
   const cases=Object.keys(zip).filter(k=>k.endsWith('.json')).map(k=>JSON.parse(strFromU8(zip[k])).settings)

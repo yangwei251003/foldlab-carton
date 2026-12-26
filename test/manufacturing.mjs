@@ -4,7 +4,7 @@ import {build, fresh, catalog, distance, bounds} from '../src/model.js'
 import {pose, V} from '../src/kinematics.js'
 
 const near=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<tol,a+' vs '+b)
-const make=(id,overrides={})=>build({...fresh(id),...overrides})
+const make=(id,overrides={})=>build({...fresh(id),profile:'standard',...overrides})
 function planes(m,j=0){
   const mat=pose(m,1)[j].matrices
   return m.parts[j].faces.map(f=>f.p.map(([x,y])=>V(x,-y,0).applyMatrix4(mat[f.idx])))
@@ -51,7 +51,7 @@ for(const [L,D,H,width,height] of [[145.6,40.6,211.6,387.9,331.3],[105,67,135,35
 
 let cases=0
 for(const t of [.15,.42,.5,.55,1.4,3,6]){
-  for(const c of catalog.filter(c=>!c.n)){
+  for(const c of catalog.filter(c=>!c.n&&!c.auto)){
     const m=make(c.id,{t}),{L,D,H,clear,inner}=m.d,p=m.parts[0],world=planes(m)
     const margin=t+m.s.gap
     assert(!m.blocked,c.id+' at '+t+' mm '+JSON.stringify(m.issues))
@@ -102,7 +102,7 @@ assert(make('TU01',{productH:136}).blocked)
 // Test each moving tongue below the receiver's rim, after the carton
 // walls stand up. This does not model dust-flap flex or friction.
 let sweeps=0
-for(const c of catalog.filter(c=>c.hinge||c.type==='tuck'||c.type==='gable')){
+for(const c of catalog.filter(c=>!c.auto&&(c.hinge||c.type==='tuck'||c.type==='gable'))){
   for(const settings of [{},{t:1.4,tongue:23}]){
     const m=make(c.id,settings),p=m.parts[0],{D,H}=m.d
     assert(!m.blocked)
