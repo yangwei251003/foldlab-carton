@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {build,fresh,clamp,rad} from './model.js'
 import {project,smooth,V} from './kinematics.js'
+import {updateTwist} from './twist-motion.js'
+import {finishMaterials} from './finishes.js'
+import {preparePetal,bendPetal} from './petal-motion.js'
 import {paint,canvas} from './print.js'
 function points(c,p){p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath()}
 export function thumb(c){
@@ -41,13 +44,14 @@ function meshGeometry(f,p,s){
   let bottom=0
   for(let i=0;i<v.count;i++){
     const x=v.getX(i),y=-v.getY(i)
-    uv.setXY(i,(x-b.x)/b.w,1-(y-b.y)/b.h)
+    if(Math.abs(normal.getZ(i))<.5)uv.setXY(i,(x+y)/18,v.getZ(i)/s.t+.5)
+    else uv.setXY(i,(x-b.x)/b.w,1-(y-b.y)/b.h)
     if(normal.getZ(i)<-.9)bottom++
   }
   // Give the two broad sides separate materials, keeping board edges visible.
   const side=geom.groups[1], caps=geom.groups[0].count
   geom.clearGroups();geom.addGroup(0,bottom,1);geom.addGroup(bottom,caps-bottom,0);geom.addGroup(side.start,side.count,2)
-  return geom
+  return f.role==='petal'?preparePetal(T,geom,f,p,s):geom
 }
 function contact(){
   const a=canvas(256,256),c=a.getContext('2d'),g=c.createRadialGradient(128,128,0,128,128,128)
@@ -61,6 +65,7 @@ export class Stage{
   const gl=a.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true})
   if(!gl)return
   const renderer=this.renderer=new T.WebGLRenderer({canvas:a,alpha:true,antialias:true,preserveDrawingBuffer:true,context:gl})
+  renderer.toneMapping=T.NeutralToneMapping
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,100000)
   const scene=this.scene=new T.Scene()
@@ -92,9 +97,7 @@ export class Stage{
   this.key.intensity=s.light*.021;this.fill.intensity=s.light*.0085;this.amb.intensity=s.light*.0165
   m.parts.forEach((p,j)=>{
    const map=new T.CanvasTexture(this.maps[j]);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-   const printed=new T.MeshStandardMaterial({map,roughness:s.rough/100,metalness:s.paper==='pearl'?.32:.025})
-   const inside=new T.MeshStandardMaterial({color:s.showInside?s.color:s.paper==='kraft'?0xbc9665:0xf2ead8,roughness:.93})
-   const edge=new T.MeshStandardMaterial({color:s.paper==='kraft'?0x96724b:0xd8c49f,roughness:.84})
+   const [printed,inside,edge]=finishMaterials(T,s,map,p)
    for(let f of p.faces){
      const mesh=new T.Mesh(meshGeometry(f,p,s),[printed,inside,edge])
      if(f.role==='petal')mesh.userData.rest=mesh.geometry.attributes.position.array.slice()
@@ -117,7 +120,7 @@ export class Stage{
    const r=this.renderer
    if(W!==a.width||H!==a.height)r.setSize(W,H,false)
    const pr=project(m,t,az,el,this.changes)
-   const sc=Math.min(W/Math.max(1,pr.w),H/Math.max(1,pr.h))*.81*this.zoom
+   const sc=Math.min(W/Math.max(1,pr.w),H/Math.max(1,pr.h))*.79*this.zoom
    const cam=this.camera,inv=pr.rot.clone().invert()
    let dim=Math.max(pr.w,pr.h,pr.high-pr.low,1)
    const target=V(pr.cx-this.pan[0]*W/sc,pr.cy+this.pan[1]*H/sc,0).applyMatrix4(inv)
@@ -126,19 +129,23 @@ export class Stage{
    cam.quaternion.setFromRotationMatrix(inv);cam.updateProjectionMatrix()
    const shade=this.shadow,{L,D}=m.d
    shade.position.set(0,pr.low-m.s.t*.6,0)
-   shade.scale.set((m.c.n?Math.max(L,D)*1.2:L)*1.65,D*1.7,1)
-   shade.material.opacity=smooth(t,.27,.85)*smooth(el,0,21)
+   shade.scale.set((m.c.n?Math.max(L,D)*1.14:L)*1.58,D*1.6,1)
+   const {shadow,lightDir,lightHeight}=m.s
+   shade.material.opacity=smooth(t,.27,.85)*smooth(el,0,21)*shadow/76
+   this.ground.material.opacity=shadow*.0016
+   this.key.shadow.intensity=Math.min(.95,shadow/75)
    this.ground.position.y=pr.low-m.s.t*.75
    this.ground.visible=el>0
    const key=this.key
-   key.position.copy(V(-1.6,2.8,1.7).multiplyScalar(dim))
+   const h=lightHeight*rad,l=lightDir*rad
+   key.position.copy(V(Math.sin(l)*Math.cos(h),Math.sin(h),Math.cos(l)*Math.cos(h)).multiplyScalar(dim*3.7))
    key.target.position.set(0,(pr.high+pr.low)/2,0)
    let box=key.shadow.camera
    Object.assign(box,{left:-dim,right:dim,top:dim,bottom:-dim,near:.1,far:8*dim})
    box.updateProjectionMatrix();key.shadow.normalBias=.0013*dim
    const attr=this.scores.geometry.attributes.position
    let n=0
-   this.scores.material.opacity=.49*(1-smooth(t,.48,.98))
+   this.scores.material.opacity=.49*(1-smooth(t,.48,m.c.type==='twist'?.65:.98))
    pr.list.forEach(({f,matrix,j},i)=>{
      if(f.axis&&f.deg)for(let sign of [-1,1])for(let [x,y] of f.axis){
        const v=V(x,-y,sign*.516*m.s.t).applyMatrix4(matrix)
@@ -146,24 +153,16 @@ export class Stage{
      }
      const mesh=this.group.children[i]
      mesh.matrix.copy(matrix);mesh.matrixWorldNeedsUpdate=true
-     if(f.role==='petal'){
-       const v=mesh.geometry.attributes.position,b=mesh.userData.rest,pet=m.parts[j].pet
-       // A small elastic lift suggests the woven overlap. The hinge and lock point remain fixed.
-       const v0=f.axis[0][0]
-       const amp=smooth(t,.74,1)*Math.min(6*m.s.t,pet.w*.065)
-       for(let k=0;k<v.count;k++){
-         const u=(b[3*k]-v0)/pet.w-.5,r=b[3*k+1]/pet.R
-         v.setZ(k,b[3*k+2]-amp*u*r*2)
-       }
-       v.needsUpdate=true
-     }
+     if(f.role==='petal')bendPetal(mesh.geometry,mesh.userData.rest,f,m.parts[j],m.s,t)
    })
+   if(m.c.type==='twist')updateTwist(T,this.group,pr,m,t,this.changes)
    attr.needsUpdate=true
+   this.scores.geometry.setDrawRange(0,n)
    r.render(this.scene,cam)
  }
  still(t,width=2400,height=2000,sequence=false){
    const a=canvas(width,height),c=a.getContext('2d')
-   c.fillStyle=this.m.s.back;c.fillRect(0,0,width,height)
+   if(sequence||!this.m.s.transparent){c.fillStyle=this.m.s.back;c.fillRect(0,0,width,height)}
    this.draw(t,[width,height]);c.drawImage(this.a,0,0);if(!sequence)this.draw(t);return a
  }
 }

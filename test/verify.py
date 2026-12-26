@@ -25,7 +25,10 @@ for idx,r in enumerate(records):
         check(poly.is_valid and eq(poly.area,p['netArea'],.14),'contours')
         edges=[LineString(crease) for crease in p['folds']]
         check(eq(sum(e.length for e in edges),unary_union(edges).length),'duplicate crease')
-        for e in edges:
+        slits=[LineString(seg) for seg in p.get('slits',[])]
+        lines=slits+edges+[poly.boundary]
+        check(eq(sum(line.length for line in lines),unary_union(lines).length),'duplicate tooling')
+        for e in edges+slits:
             check(poly.buffer(.0003).covers(e),'crease leaves the blank')
             check(poly.boundary.intersection(e).length<.001,'cut over crease')
     if r['id'] in checked:continue
@@ -46,12 +49,17 @@ for idx,r in enumerate(records):
         tree=ET.fromstring(z.read(base+'-die.svg'))
         check(eq(float(tree.get('width')[:-2]),w+2) and eq(float(tree.get('height')[:-2]),h+2),'SVG size')
         check({g.get('id') for g in tree}=={'CUT','CREASE'},'SVG layers')
+        check([v.get('d').endswith('Z') for v in tree[0]]==[True]*len(p['cut'])+[False]*len(p.get('slits',[])),'SVG CUT')
+        import csv
+        segments=list(csv.reader(z.read(base+'-coordinates.csv').decode('utf-8-sig').splitlines()))[1:]
+        check(eq(sum(float(row[7]) for row in segments if row[0]=='CUT'),p['knife'],.004),'CSV knife')
+        check(eq(sum(float(row[7]) for row in segments if row[0]=='CREASE'),p['crease'],.004),'CSV crease')
         dwg=ezdxf.read(io.StringIO(z.read(base+'-die.dxf').decode('ascii'),newline=None))
         check(dwg.units==4 and len(dwg.audit().errors)==0,'DXF audit')
         entities=list(dwg.modelspace())
         check({e.dxf.layer for e in entities}=={'CUT','CREASE'},'DXF layers')
         cuts=[e for e in entities if e.dxf.layer=='CUT']
-        check(len(cuts)==len(p['cut']) and all(e.closed for e in cuts),'DXF CUT')
+        check(len(cuts)==len(p['cut'])+len(p.get('slits',[])) and sum(e.closed for e in cuts)==len(p['cut']),'DXF CUT')
         for layer,attr in [('CUT','knife'),('CREASE','crease')]:
             length=0
             for e in entities:
@@ -62,7 +70,7 @@ for idx,r in enumerate(records):
         page=doc[j]
         check(eq(page.rect.width*25.4/72,w+20) and eq(page.rect.height*25.4/72,h+20),'pdf size')
         paths=page.get_drawings()
-        check(len(paths)==len(p['cut'])+len(p['folds']),'pdf entities')
+        check(len(paths)==len(p['cut'])+len(p['folds'])+len(p.get('slits',[])),'pdf entities')
         a=min(path['rect'].x0 for path in paths)
         b=max(path['rect'].x1 for path in paths)
         c=min(path['rect'].y0 for path in paths)

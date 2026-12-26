@@ -36,7 +36,7 @@ function bez(a,b,c,d,n=25){
 }
 export function petal(s,w,n){
   const R=w/(2*Math.tan(pi/n)),x=w/2,angle=s.angle*rad,h=s.reach,r=s.slot/2,
-    len=Math.min(.31*w,.79*h),dx=Math.cos(angle),dy=Math.sin(angle)
+    len=s.slotDepth||Math.min(.40*w,1.15*h),dx=Math.cos(angle),dy=Math.sin(angle)
   const O=[x,R], mouth=[x+len*dx,R+len*dy],lip=[mouth[0]+dy*r,mouth[1]-dx*r],end=[mouth[0]-dy*r,mouth[1]+dx*r]
   const tip=[x-.06*w,R+h],heel=[.085*w,R*.88]
   const outline=[[0,0],[w,0],[w-.9,.06*R],

@@ -21,9 +21,10 @@
   </section>
   <section class="box">
    <div class="viewBar"><strong><i data-i="cube"></i>成盒预览</strong><div class="end"><button title="相机角度与折轴" data-do="camera" data-i="video-camera"></button><button data-do="reset" title="重置视角" data-i="arrows-clockwise"></button><button data-do="box" title="单独查看成盒" data-i="arrows-out-simple"></button></div></div>
-   <div class="camselect"><select id="camera" aria-label="切换视角"><option value="iso">轴测图</option><option value="front">正视图</option><option value="side">侧视图</option><option value="top">俯视图</option><option value="under">底视图</option><option value="custom">自由视角</option></select></div>
+   <div class="camselect"><select id="camera" aria-label="切换视角"><option value="iso">轴测图</option><option value="front">正视图</option><option value="side">右视图</option><option value="left">左视图</option><option value="rear">后视图</option><option value="top">俯视图</option><option value="under">底视图</option><option value="custom">自由视角</option></select></div>
    <canvas id="scene"></canvas>
    <div id="axis"></div>
+   <div id="sequence"><button data-do="priorStep" title="上一阶段">‹</button><select id="step" aria-label="折叠阶段"></select><button data-do="nextStep" title="下一阶段">›</button></div>
    <div id="player" class="float"><button data-do="play" title="播放成盒动画（空格）" id="play" data-i="play"></button><button data-do="flat" title="完全展开">展开</button><input id="progress" type="range" min="0" max="1000" value="1000" aria-label="成盒进度"><button data-do="fold" title="完全成盒">成盒</button><output id="percent">100%</output><em></em><button data-do="speed" title="动画速度" id="speed">1×</button></div>
   </section>
  </div>

@@ -1,4 +1,5 @@
 // Animated WebP. Each frame is rendered directly from the 3D folding rig.
+import {duration as playTime} from './sequence.js'
 const asc=s=>new TextEncoder().encode(s)
 const number=(n,len)=>Uint8Array.from({length:len},(_,i)=>(n>>>(i*8))&255)
 const join=parts=>{
@@ -21,7 +22,7 @@ async function webpPixels(a){
  throw Error('WebP 编码失败')
 }
 export async function animateWebP(stage,speed,progress,isStopped){
- const w=840,h=740,N=84,duration=Math.round(5200/N/speed)
+ const w=840,h=740,N=playTime(stage.m)>6000?126:84,duration=Math.round(playTime(stage.m)/N/speed)
  const parts=[asc('WEBP'),chunk('VP8X',join([le4(2),le3(w-1),le3(h-1)])),chunk('ANIM',new Uint8Array(6))]
  for(let i=0;i<=N;i++){
   if(isStopped())return null

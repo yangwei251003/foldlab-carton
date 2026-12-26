@@ -47,7 +47,7 @@ for(let c of catalog){
       }
     }))
   }
-  if(dir)archive.push({id:c.id,parts:parts.map(({faces,cut,folds,outer,netArea,b,knife,crease})=>({faces,cut,folds,outer,netArea,b,knife,crease}))})
+  if(dir)archive.push({id:c.id,parts:parts.map(({faces,cut,folds,slits,outer,netArea,b,knife,crease})=>({faces,cut,folds,slits,outer,netArea,b,knife,crease}))})
  }
  if(dir)writeFileSync(dir+'/'+c.id+'.zip',packet(m))
  result.push({id:c.id,name:c.name,parts:m.parts.length,lockError:lockError(m),knife:m.parts.map(p=>p.knife)})

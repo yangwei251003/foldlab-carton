@@ -1,7 +1,8 @@
 import {catalog,fresh,build,clamp,round,limits,numKeys,distance} from './model.js'
 import {fields,notes,range,icon} from './panels.js'
 import {Stage,thumb} from './stage.js'
-import {papers} from './print.js'
+import {chapters,duration,outputSize} from './sequence.js'
+import {papers,spotCoverage} from './print.js'
 import {faceNames,pose,project,V} from './kinematics.js'
 import {esc,diagram,svg} from './drawing.js'
 import {json,spec,pdf,dxf,packet,dimText} from './export.js'
@@ -11,6 +12,7 @@ import {trialPack} from './coupons.js'
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
 function decorate(root=document){root.querySelectorAll('[data-i]').forEach(i=>{if(!i.firstChild)i.innerHTML=icons[i.dataset.i]||''})}
 let s=fresh('FL06'),model=build(s),part=0,tab='size',cat='全部',img=null,scale=1,pan=[0,0],t=1,speed=1,play=0,clock=0,selected=null,measure=false,marks=[],pop='',timer,loadStamp=0
+let steps=chapters(model.c)
 const stage=new Stage($('#scene')),prev=[],next=[],thumbs={},images=new Map()
 const layers={cut:true,fold:true,bleed:true,dim:true,safe:false,photo:false}
 const pane=$('#pop'),modal=$('#modal'),net=$('#net'),paper=$('#paper'),scene=$('#scene')
@@ -19,7 +21,7 @@ const status=msg=>{clearTimeout(timer);$('#toast').textContent=msg;timer=setTime
 const msg=()=>{const n=model.issues.length;return icon(model.blocked?'warning':n?'warning-circle':'check-circle')+(model.blocked?'预检 · 需修改':n?'预检 · '+n+' 项提醒':'几何预检 · 待打样')+icon('caret-right')}
 function catalogUI(){
  const q=$('#query').value.trim().toLowerCase()
- let list=catalog.filter(c=>(cat==='全部'||cat===c.cat)&&(c.name+c.cat+c.id+c.note+(c.type==='flower'?'花型锁花形锁花瓣锁':'' )+(c.drawer?'抽拉盒':'' )+(c.type==='rsc'?'瓦楞纸箱快递箱':'' )).toLowerCase().includes(q))
+ let list=catalog.filter(c=>(cat==='全部'||cat===c.cat)&&(c.name+c.cat+c.id+c.note+(c.type==='flower'?'花型锁花形锁花瓣锁':c.type==='twist'?'连续窝进花型盖多边形花型盖盒旋转':'' )+(c.drawer?'抽拉盒':'' )+(c.type==='rsc'?'瓦楞纸箱快递箱':'' )).toLowerCase().includes(q))
  set('#amount',list.length)
  set('.cats',['全部','折叠','盘盒','花锁','运输','异形'].map(k=>'<button data-cat="'+k+'" class="'+(cat===k?'on':'')+'">'+k+'</button>').join(''))
  set('#items',list.map(c=>'<button class="'+(c.id===s.id?'on':'')+'" data-id="'+c.id+'" title="'+c.id+' · '+c.name+'"><b><img alt="" src="'+(thumbs[c.id]??=thumb(c))+'">'+icon('check')+'</b>'+c.name+'</button>').join('')||'<p class="sub" style="grid-column:span 2">没有找到盒型。试试“花锁”或“插舌”。</p>')
@@ -51,6 +53,10 @@ function setRate(input){
 }
 function frame(){
  stage.draw(t)
+ const current=steps.findLastIndex(([u])=>t>=u-1e-7)
+ $('#step').selectedIndex=current
+ $('[data-do="priorStep"]').disabled=t<=0
+ $('[data-do="nextStep"]').disabled=t>=1
  const slider=$('#progress');slider.value=t*1000;setRate(slider);set('#percent',Math.round(t*100)+'%')
  const az=-stage.az*Math.PI/180,el=stage.el*Math.PI/180
  const axes=[[Math.cos(az),Math.sin(az)*Math.sin(el),'#d35e54','X'],[0,Math.cos(el),'#279368','Y'],[Math.sin(az),-Math.cos(az)*Math.sin(el),'#487de7','Z']]
@@ -64,6 +70,7 @@ function form(){
 function ui(){
  const p=model.parts[part],c=model.c
  set('#metrics','<span>'+p.name+'　<b>'+dimText([p.b.w,p.b.h])+' mm</b></span><em></em><span>刀长　<b>'+round(p.knife,1)+' mm</b></span><em></em><span>压线　<b>'+round(p.crease,1)+' mm</b></span>')
+ steps=chapters(c);set('#step',steps.map(([u,label])=>'<option value="'+u+'">'+label+'</option>').join(''))
  set('#qc',msg());$('#qc').className=model.blocked?'bad':model.issues.length?'warn':''
  set('#current',c.name+'<span>'+c.id+'</span>')
  $('#title').value=s.title;$('#title').style.width=clamp(s.title.length*14+8,58,150)+'px'
@@ -81,13 +88,15 @@ function commit(newS,{record=true,reset=false,keepForm=false}={}){
  try{updated=build(newS)}catch(e){status(e.message);form();return false}
  if(record&&JSON.stringify(s)!==JSON.stringify(newS)){prev.push(s);if(prev.length>40)prev.shift();next.length=0}
  const switched=s.id!==newS.id||reset
+ const cheap=!switched&&Object.keys(newS).every(k=>s[k]===newS[k]||['trial','cycles','measuredSlot','testNote','title','ratio','resolution','transparent','stackLift','stockW','stockH','margin','spacing','grain','productL','productD','productH','qty','lightDir','shadow','lightHeight'].includes(k))
  s=newS;model=updated;img=images.get(s.logo)||null;marks=[];selected=null
  if(switched){part=0;t=1;fit();stage.changes={};stop();$('#fields').scrollTop=0;measureMode(false)}
- stage.set(model,img)
+ if(cheap){stage.m=model;if(stage.group)for(const mesh of stage.group.children){const mat=mesh.material[0];if(mat.envMapRotation)mat.envMapRotation.y=(s.lightDir+43)*Math.PI/180}}
+ else stage.set(model,img)
  if(switched){stage.reset();$('#camera').value='iso'}
  if(!keepForm)form()
  else if(tab==='size'&&model.parts[0].pet&&$('#pet')){
-   const d=document.createElement('div');d.innerHTML=fields(tab,model,part);$('#pet').innerHTML=d.querySelector('#pet').innerHTML
+   const d=document.createElement('div');d.innerHTML=fields(tab,model,part);$('#pet').innerHTML=d.querySelector('#pet').innerHTML;$('#lockread').innerHTML=d.querySelector('#lockread').innerHTML
  }
  ui();drawNet();frame()
  return true
@@ -95,9 +104,10 @@ function commit(newS,{record=true,reset=false,keepForm=false}={}){
 function change(k,v,transient=false){
  if(numKeys.includes(k)){
    let [min,max]=limits[k];if(!Number.isFinite(v))return
-   v=round(clamp(v,min,max),3);if(k==='qty')v=Math.round(v)
+   v=round(clamp(v,min,max),3);if(k==='qty'||k==='cycles')v=Math.round(v)
  }
  const nextS={...s,[k]:v}
+ if(model.lock&&s[k]!==v&&['t','L','H','basis','comp','angle','slot','slotDepth','reach','glue'].includes(k))Object.assign(nextS,{trial:'pending',cycles:0,measuredSlot:0,testNote:''})
  if(k==='L'&&model.c.type==='flower'){
    nextS.reach=round(clamp(s.reach/s.L*v,4,85),2)
    nextS.flap=round(clamp(s.flap/s.L*v,4,65),2)
@@ -114,7 +124,7 @@ function animate(){
  $('#play').innerHTML=icons.pause
  clock=performance.now()
  const tick=now=>{
-  t=Math.min(1,t+Math.min(75,now-clock)*speed/5200);clock=now;frame()
+  t=Math.min(1,t+Math.min(75,now-clock)*speed/duration(model));clock=now;frame()
   if(t<1)play=requestAnimationFrame(tick);else stop()
  }
  play=requestAnimationFrame(tick)
@@ -189,11 +199,14 @@ async function io(k){
   case 'svg':out(p.name+'-刀版.svg',svg(p),'image/svg+xml');break
   case 'dxf':out(p.name+'-刀版.dxf',dxf(p),'application/dxf');break
   case 'dim':out(p.name+'-标注.svg',diagram(p,s,{safe:true}),'image/svg+xml');break
-  case 'png':out('成盒.png',await getBlob(stage.still(t)));break
+  case 'png':out('成盒.png',await getBlob(stage.still(t,...outputSize(s))));break
   case 'packet':{
     const snapshot=model,proofs=stage.maps.map(a=>a.toDataURL('image/png'))
-    const png=await getBlob(stage.still(t,1800,1500))
-    out('打样包.zip',packet(snapshot,proofs,new Uint8Array(await png.arrayBuffer())),'application/zip');break
+    const cover=stage.still(t,1800,1500)
+    const plates=s.finish!=='ink'&&s.art!=='plain'?snapshot.parts.map((p,i)=>spotCoverage(p,s,stage.maps[i])):[]
+    const masks=await Promise.all(plates.map(async a=>new Uint8Array(await (await getBlob(a)).arrayBuffer())))
+    const png=await getBlob(cover)
+    out('打样包.zip',packet(snapshot,proofs,new Uint8Array(await png.arrayBuffer()),masks),'application/zip');break
   }
  }
 }
@@ -209,6 +222,10 @@ function act(k,btn){
  case 'redo':if(next.length){prev.push(s);commit(next.pop(),{record:false})}break
  case 'restart':commit(fresh(s.id),{reset:true});break
  case 'box':case 'die':views($('#views').dataset.view===k?'both':k);break
+ case 'angleTrials':if(model.blocked)dialog('qc');else try{download(s.id+'-三档角度样.zip',trialPack(s,true),'application/zip')}catch(e){status(e.message)}break
+ case 'autoSlot':change('slotDepth',0);break
+ case 'priorStep':progress(steps.filter(([u])=>u<t-.0001).at(-1)?.[0]??0);break
+ case 'nextStep':progress(steps.find(([u])=>u>t+.0001)?.[0]??1);break
  case 'play':animate();break
  case 'speed':speed=speed===1?1.5:speed===1.5?2:speed===2?.5:1;btn.textContent=speed+'×';break
  case 'fold':case 'flat':progress(k==='fold'?1:0);break
@@ -243,9 +260,10 @@ document.addEventListener('click',e=>{
 })
 $('#query').oninput=catalogUI
 $('#title').onchange=e=>commit({...s,title:e.target.value.trim()||model.c.name})
+$('#step').onchange=e=>progress(+e.target.value)
 $('#progress').oninput=e=>progress(+e.target.value/1000)
 $('#camera').onchange=e=>{
- const a={front:[0,0],side:[90,0],top:[0,90],under:[0,-90]}[e.target.value]
+ const a={front:[0,0],side:[90,0],left:[-90,0],rear:[180,0],top:[0,90],under:[0,-90]}[e.target.value]
  if(a){stage.auto=false;[stage.az,stage.el]=a;stage.zoom=1;stage.pan=[0,0]}else if(e.target.value==='iso')stage.reset()
  frame()
 }
@@ -267,6 +285,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
  const el=e.target,k=el.dataset.k
+ if(el.id==='apothem'){if(+el.value>0)commit({...s,L:clamp(+el.value*2*Math.tan(Math.PI/model.c.n),...limits.L)});else form()}
  if(el.id==='pselect'){part=+el.value;selected=null;marks=[];fit();drawNet();ui();form()}
  if(el.id==='joint'){selected=+el.value;closePop();camMenu($('[data-do="camera"]'))}
  if(el.dataset.show){layers[el.dataset.show]=el.checked;drawNet();drawLegend()}
@@ -293,7 +312,7 @@ drag(paper,(dx,dy,h)=>{pan=[h.p[0]+dx,h.p[1]+dy];transform()},(e,h)=>{
  if(measure){
    const svg=net.querySelector('svg'),mat=svg.getScreenCTM().inverse(),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(mat)
    let picked=[q.x,q.y],r=9*mat.a
-   for(let v of [...model.parts[part].cut,...model.parts[part].folds].flat()){
+   for(let v of [...model.parts[part].cut,...(model.parts[part].slits||[]),...model.parts[part].folds].flat()){
      const d=distance([q.x,q.y],v)
      if(d<r){r=d;picked=v}
    }
@@ -332,14 +351,22 @@ async function loadImage(url){
  images.set(url,pic)
 }
 function clean(raw){
- if(raw.app!=='FoldLab'||raw.version!==1||!catalog.some(o=>o.id===raw.settings?.id))throw Error('请选择折序项目文件')
+ if(raw.app!=='FoldLab'||![1,2].includes(raw.version)||!catalog.some(o=>o.id===raw.settings?.id))throw Error('请选择折序项目文件')
  const a=raw.settings,q=fresh(a.id)
  for(const k of Object.keys(q)){
    if(typeof a[k]!==typeof q[k])continue
    if(numKeys.includes(k)){if(Number.isFinite(a[k]))q[k]=clamp(a[k],...limits[k])}
    else if(['color','ink','back'].includes(k)){if(/^#[0-9a-f]{6}$/i.test(a[k]))q[k]=a[k]}
+   else if(k==='testNote')q[k]=a[k].slice(0,210)
    else if(['title','brand','sub','caption','logo'].includes(k))q[k]=k==='logo'?a[k]:a[k].slice(0,42)
    else if(typeof a[k]==='boolean'||/^[a-z]+$/i.test(a[k]))q[k]=a[k]
+ }
+ if(raw.version===1){
+  if(q.id.startsWith('FL')&&a.slotDepth===undefined){
+    q.slotDepth=Math.min(.31*build(q).d.L,.79*q.reach)
+    status('保留旧版槽长。请核对邻瓣跨边，必要时点「恢复自动槽长」。')
+  }else status('旧项目已应用新版结构补偿，请复核展开尺寸。')
+  q.finish='ink'
  }
  return q
 }

@@ -2,6 +2,9 @@
 import {pi,rad,round,dimensions,find} from './catalog.js'
 import {area,bounds,rect,createPart,arc,rounded,top,tongue,tab,union,offset,distance} from './geometry.js'
 import {tubePart} from './tube.js'
+import {twistPart} from './twist.js'
+import {engagement} from './engagement.js'
+import {tuckEntry} from './kinematics.js'
 export * from './catalog.js'
 export * from './geometry.js'
 function trayPart(s,c,d,lid=false){
@@ -10,10 +13,18 @@ function trayPart(s,c,d,lid=false){
   const base=add(rect(0,0,L,D),lid?'hero':'base')
   const a=Math.min(s.glue*1.7,D*.43,H*.93),g=Math.max(.55,s.t*.85)
   const span=2.7*s.t+s.gap,tabWidth=Math.min(24,.16*D),slotWidth=s.t+s.gap
+  const earInset=c.roll?span/2:s.t,cut=Math.min(g*2,H*.19)
+  part.fit=['角耳折轴内退 '+round(earInset)+' mm，耳长 '+round(a)+' mm。']
   if(c.roll)part.roll={span,tabWidth,slotWidth,slotLength:tabWidth+2*s.gap}
   for(let i=0;i<4;i++){
     const w=i%2?D:L, notched=lid?c.deep&&i%2:c.notch&&i===2, r=Math.min(.16*w,H*.43,18)
-    const outline=notched?[[0,0],[w,0],[w,H],...arc(w/2,H,r,0,-pi),[0,H]]:top(w,H)
+    // Glue tabs go inside the walls. Trapped ears sit between the rolled skins.
+    const outline=[[0,0],[w,0]]
+    if(i%2===0)outline.push([w-earInset,cut],[w-earInset,H-cut])
+    outline.push([w,H])
+    if(notched)outline.push(...arc(w/2,H,r,0,-pi))
+    outline.push([0,H])
+    if(i%2===0)outline.push([earInset,H-cut],[earInset,cut])
     const f=child(base,base.p[i],base.p[(i+1)%4],outline,i===2?'front':'side',i%2?[.26,.6]:[.055,.39])
     if(i%2===1&&c.roll){
       // Roll edges turn through three right angles. The tips center on the floor slots.
@@ -35,9 +46,8 @@ function trayPart(s,c,d,lid=false){
     }
     if(i%2===0){
       for(let right of [true,false]){
-        const cut=Math.min(g*2,H*.19)
-        const p=right?[w,H-cut]:[0,cut],q=right?[w,cut]:[0,H-cut]
-        child(f,f.xy(p),f.xy(q),top(H-2*cut,a,Math.min((H-2*cut)*.22,3)),c.roll?'ear':'glue',[.085,.32],c.roll?91:92)
+        const p=right?[w-earInset,H-cut]:[earInset,cut],q=right?[w-earInset,cut]:[earInset,H-cut]
+        child(f,f.xy(p),f.xy(q),top(H-2*cut,a,Math.min((H-2*cut)*.22,3)),c.roll?'ear':'glue',[.085,.32])
       }
       if(c.double&&!lid){
         const span=2*s.t+s.gap
@@ -45,18 +55,28 @@ function trayPart(s,c,d,lid=false){
         child(j,j.xy([0,span]),j.xy([L,span]),top(L,H-span,1.1),'liner',[.75,1])
       }
       if(c.hinge&&!lid&&i===0){
-        const cover=child(f,f.xy([0,H]),f.xy([L,H]),top(L,D),'hero',[.665,1])
-        const k=Math.min(.13*L,s.gap+s.t+(c.roll?span:0))
-        child(cover,cover.xy([k,D]),cover.xy([L-k,D]),tongue(L-2*k,s.tongue),'tongue',[.58,.86],94)
+        // Allow a separate channel for the tuck and each side wing.
+        const margin=s.t+s.gap,depth=D-margin,wingInset=(c.roll?span:s.t)+margin,k=wingInset+(c.wings?margin:0)
+        if(L<=2*k||depth<=2*margin)throw Error('扣除盖翼和前舌避让后净宽不足，请减小纸厚、避让量或放大盒体')
+        const profile=c.wings?[[0,0],[L,0],[L-wingInset,margin],[L-wingInset,depth],[wingInset,depth],[wingInset,margin]]:top(L,depth)
+        const cover=child(f,f.xy([0,H]),f.xy([L,H]),profile,'hero',[.665,1])
+        part.fit.push('盖面轴距 '+round(depth)+' mm，前舌两端各内退 '+round(k)+' mm。')
+        child(cover,cover.xy([k,depth]),cover.xy([L-k,depth]),tongue(L-2*k,s.tongue),'tongue',[.58,.86],90,tuckEntry(cover,depth,s.tongue))
         if(c.wings)for(let r of [0,1]){
-          const p=r?[L,D-k]:[0,k],q=r?[L,k]:[0,D-k]
-          child(cover,cover.xy(p),cover.xy(q),tab(D-2*k,Math.min(.8*H,s.tongue),6),'ear',[.55,.78],94)
+          const p=r?[L-wingInset,depth-margin]:[wingInset,margin],q=r?[L-wingInset,margin]:[wingInset,depth-margin]
+          child(cover,cover.xy(p),cover.xy(q),tab(depth-2*margin,Math.min(.8*H,s.tongue),6),'ear',[.55,.78])
         }
-        if(c.win){const a=s.window/100;hole(cover,rounded(L*(1-a)/2,D*(1-a)/2,L*a,D*a,6).map(cover.xy))}
+        if(c.wings)part.fit.push('侧插翼折轴内退 '+round(wingInset)+' mm，净宽 '+round(depth-2*margin)+' mm。')
+        if(c.win){
+          const frac=s.window/100,ww=(L-(c.wings?2*wingInset:0))*frac
+          hole(cover,rounded((L-ww)/2,depth*(1-frac)/2,ww,depth*frac,6).map(cover.xy))
+        }
       }
     }
   }
   part.dims={x:[-H,0,L,L+H],y:[-H,0,D,D+H]}
+  if(c.hinge)part.dims.y.push(-H-(D-s.t-s.gap))
+  if(c.roll)part.dims.x.push(-H-span,L+H+span)
   return part
 }
 function pyramid(s,c,d){
@@ -89,6 +109,7 @@ function finishPart(p,s){
   })
   p.netArea=netArea-p.holes.reduce((v,h)=>v+Math.abs(area(h)),0)
   p.knife=p.cut.reduce((sum,f)=>sum+f.reduce((v,a,i)=>v+distance(a,f[(i+1)%f.length]),0),0)
+  for(const [a,b] of p.slits||[])p.knife+=distance(a,b)
   p.crease=p.folds.reduce((s,[a,b])=>s+distance(a,b),0)
   const {x,y,r,b}=p.b
   const clean=arr=>[...new Set(arr.map(a=>round(a,3)))].sort((a,b)=>a-b)
@@ -106,6 +127,26 @@ export function nesting(s,p){
   const u=option(false),v=option(true)
   return s.grain==='rotate'||s.grain==='free'&&v.count>u.count?v:u
 }
+// Reserve each local intrusion as a continuous strip. This conservative
+// rectangular fit is distinct from nominal dimensions and a load test.
+function clearDimensions(s,c,d){
+  const t=s.t,margin=t+s.gap
+  let [l,w,h]=d.inner
+  if(c.type==='tray'){
+    l-=2*((c.roll?2.7*t+s.gap:t)+(c.wings?margin:0))
+    if(c.double)w-=2*(2*t+s.gap)
+    if(c.hinge)w-=margin
+  }else{
+    l-=t
+    const ends=c.type==='sleeve'?0:c.open||c.type==='gable'?1:2
+    h-=ends*(c.over||c.type==='seal'?2:1)*t
+    if(c.type==='tuck'||c.type==='gable'){
+      const sides=c.type==='tuck'&&!c.straight&&!c.hang&&!c.lockTuck?2:1
+      w-=sides*(c.lockTuck?1.5*t:margin)
+    }
+  }
+  return [l,w,h].map(a=>round(a,5))
+}
 export function build(s){
   const c=find(s.id),d=dimensions(s,c),parts=[],issues=[]
   const {L,D,H,k,inner}=d, warn=(text,bad=false)=>issues.push({text,bad})
@@ -115,18 +156,24 @@ export function build(s){
     if(c.double&&H<=2*s.t+s.gap+1)throw Error('盒高不足以容纳回折边')
     parts.push(trayPart(s,c,d))
     const fit=2*(s.gap+s.t)
-    if(c.lid)parts.push(trayPart(s,c,{L:L+fit,D:D+fit,H:c.deep?H+s.t:s.depth},true))
-    if(c.drawer)parts.push(tubePart(s,c,{L:D+fit,D:H+fit,H:L},true))
+    // The cover has two extra skins at the glued corners. Center the
+    // sleeve as well, allowing its thicker seam on either side.
+    if(c.lid)parts.push(trayPart(s,c,{L:L+fit+2*s.t,D:D+fit,H:c.deep?H+s.t:s.depth},true))
+    if(c.drawer)parts.push(tubePart(s,c,{L:D+fit+2*s.t,D:H+fit,H:L},true))
+    if(c.lid||c.drawer)parts[1].fit.push('内糊耳方向两侧各加放一层纸厚，居中套合最小侧隙估算 '+round(s.gap)+' mm。')
     if(c.lid&&!c.deep&&s.depth>H+s.t)warn('盖深超过底托，需检查盖边是否触底。',true)
-    if((c.lid||c.drawer)&&s.gap<s.t)warn('单边间隙偏紧，复测糊耳叠厚、覆膜和回弹。')
-    if(c.roll&&2*(3.7*s.t+2*s.gap)>L*.26)warn('前舌可能与卷边冲突，请增加盒长。',true)
+    if((c.lid||c.drawer)&&s.gap<s.t)warn('侧隙小于纸厚，复测糊耳叠厚、覆膜和回弹。')
     if(c.hinge&&s.tongue>H-s.t)warn('前插舌长于可用盘深。',true)
     if(c.hinge&&s.t+s.gap>=D*.4)warn('插翼净宽不足，减小避让。',true)
   }else if(c.type==='pyramid'){
     if(s.slot>L/6)throw Error('穿绳孔过大，请减小孔径')
     parts.push(pyramid(s,c,d))
+  }else if(c.type==='twist'){
+    parts.push(twistPart(s,c,d,warn))
   }else{
     if(c.type==='flower'){
+      const len=s.slotDepth||Math.min(.4*L,1.15*s.reach),dx=Math.cos(s.angle*rad),dy=Math.sin(s.angle*rad)
+      if(len*dx+Math.abs(dy)*s.slot/2>=L/2||len*dy+dx*s.slot/2>=s.reach)warn('槽口已伸出单瓣宽度或瓣端高度，请缩短槽长或改变槽角。',true)
       if(s.reach>L*.43||s.reach<L*.12||s.slot>Math.min(L*.075,s.reach*.3))warn('花瓣超出试算区间，伸出量建议边长的 12%–43%，切口需窄于瓣端。',true)
       if(s.slot<s.t)warn('槽宽小于单层纸厚，须放宽后再试插。',true)
       if(s.slot>s.t*2.8)warn('槽口较松，检查锁合保持力。')
@@ -135,7 +182,15 @@ export function build(s){
     if(c.n&&s.flap>L*.37)warn('多边形短翼较长，请核对相邻翼搭接和避让。')
     if(s.glue>=Math.min(L,D)*.65)warn('糊口侵占相邻版面，请减小糊口。',true)
     if((c.type==='tuck'||c.type==='gable')&&s.tongue>=H*.92)warn('插舌接近或超过盒高。',true)
-    if(c.type==='tuck'&&c.straight&&2*s.tongue>=H)warn('同侧上下舌相遇，请缩短插舌。',true)
+    if(c.type==='tuck'&&(c.straight||c.hang||c.lockTuck)&&2*s.tongue>=H)warn('同侧上下舌相遇，请缩短插舌。',true)
+    if(c.lockTuck){
+      const wing=s.wing||Math.min(.63*D,.455*L)
+      if(2*wing>=L)warn('两侧防尘翼相遇，请缩短侧翼长。',true)
+      if(wing<=s.shoulder)warn('侧翼长没有超过锁肩宽，无法形成完整咬合。',true)
+      if(s.shoulder<2*s.t+s.gap)warn('锁肩较窄，需用实纸检查扣合和撕裂。')
+    }
+    if(c.handle&&s.glue>(D-Math.min(D*.58,91))/2)warn('糊口覆盖提手孔，请缩短糊口或加宽侧壁。',true)
+    if(c.type==='seal'&&s.flap>.8*D)warn('封口搭接量已按侧宽限缩至 '+round(.8*D)+' mm。')
     if(c.type==='rsc'&&L<D)warn('短摇盖会互相重叠，请把较长一边设为长。',true)
     if(c.type==='gable'&&s.depth<18)warn('提片窄，先检查提孔边距。')
     parts.push(tubePart(s,c,d))
@@ -150,6 +205,16 @@ export function build(s){
     if(!p.nest.count)warn(p.name+'超出当前纸张可排范围。')
     if(p.kind==='tray'&&c.type==='tray'&&s.glue*1.7>Math.min(p.pose.D*.43,p.pose.H*.93))warn(p.name+'角耳已按盘深和盘宽限缩，实长 '+round(Math.min(p.pose.D*.43,p.pose.H*.93),2)+' mm。')
   }
-  if(!c.n&&[s.productL,s.productD,s.productH].some((a,i)=>a>inner[i]))warn('内装物超出估算内尺寸，请放大盒体。',true)
-  return {c,s,d,parts,issues,blocked:issues.some(i=>i.bad)}
+  if(!c.n){
+    d.clear=clearDimensions(s,c,d)
+    const goods=[s.productL,s.productD,s.productH]
+    if(d.clear.some(a=>a<=0))warn('扣除叠层和插舌后净空不足，请增大盒体。',true)
+    if(goods.some((a,i)=>a>inner[i]+1e-7))warn('内装物超出估算内尺寸，请放大盒体。',true)
+    else if(goods.some((a,i)=>a>d.clear[i]+1e-7))warn('内装物大于扣除糊耳、插舌及摇盖后的保守净空，请试装核对局部干涉。')
+  }
+  const m={c,s,d,parts,issues}
+  m.lock=engagement(m)
+  if(m.lock&&m.lock.count<m.lock.n)warn('花锁槽口投影仅 '+m.lock.count+' / '+m.lock.n+' 组跨过邻瓣外缘，请调整槽长、角度或伸出量。',true)
+  m.blocked=issues.some(i=>i.bad)
+  return m
 }

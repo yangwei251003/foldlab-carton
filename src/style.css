@@ -192,3 +192,17 @@ input[type=checkbox]{accent-color:var(--blue)}
 @media(max-height:600px){.edhead{padding:10px 12px 0}.group{padding:10px 0;gap:8px}#qc{margin:5px 10px 9px;height:34px}}
 #pop{max-width:calc(100vw - 16px)}
 
+
+#sequence{position:absolute;right:16px;top:49px;display:flex;align-items:center;padding:1px 3px;background:#ffffffab;border:1px solid #dfe4e980;border-radius:9px;z-index:2}
+#sequence button{width:23px;height:25px;font:20px/21px Arial;color:#455a79}
+#sequence button:disabled{opacity:.3}
+#sequence select{max-width:100px;font-size:12px;color:#465877;background:transparent;border:0}
+.lockread button{font-size:12px;color:#12644b;background:#e9f6ef;margin:8px 0;padding:9px;border-radius:7px;text-align:center;width:100%;font-weight:600}
+.lockread button.fail{background:#fcf0e8;color:#b94812}
+#fields .link{color:var(--blue);font:inherit;display:inline;padding:0}
+#fields textarea{width:100%;height:72px;padding:8px;border:1px solid var(--line);border-radius:8px;font:12px/1.65 inherit;resize:vertical}
+#modal li{font-size:13px;line-height:1.8;color:#4e5e78}
+@media(max-width:1150px) and (min-width:921px),(max-width:660px){
+ #views[data-view=both] #sequence{top:43px;right:12px}
+}
+

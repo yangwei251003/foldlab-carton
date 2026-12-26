@@ -4,12 +4,12 @@ export const esc=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>'
 const a=x=>round(x,4)
 export const xy=p=>p.map(a).join(' ')
 export const line=(p,closed=true)=>'M'+p.map(xy).join('L')+(closed?'Z':'')
-const layer=(name,data,color,thick,dash='',closed=true,scale=false)=>'<g id="'+name+'" fill="none" stroke="'+color+'" stroke-width="'+thick+'" '+(dash?'stroke-dasharray="'+dash+'"':'')+'>'+data.map(p=>'<path '+(scale?'vector-effect="non-scaling-stroke" ':'')+'d="'+line(p,closed)+'"/>').join('')+'</g>'
+const layer=(name,data,color,thick,dash='',closed=true,scale=false)=>'<g id="'+name+'" fill="none" stroke="'+color+'" stroke-width="'+thick+'" '+(dash?'stroke-dasharray="'+dash+'"':'')+'>'+data.map(p=>'<path '+(scale?'vector-effect="non-scaling-stroke" ':'')+'d="'+line(p,closed&&p.length>2)+'"/>').join('')+'</g>'
 export function xml(w,h,view,body,other=''){
   return '<svg xmlns="http://www.w3.org/2000/svg" width="'+a(w)+'mm" height="'+a(h)+'mm" viewBox="'+view.map(a).join(' ')+'" '+other+'>'+body+'</svg>'
 }
 export function lines(p){
-  return layer('CUT',p.cut,'#0000ff',.1)+layer('CREASE',p.folds,'#ff0000',.1,'',false)
+  return layer('CUT',p.cut.concat(p.slits||[]),'#0000ff',.1)+layer('CREASE',p.folds,'#ff0000',.1,'',false)
 }
 export const svg=p=>{
   const b=p.b,pad=1;return xml(b.w+2,b.h+2,[b.x-pad,b.y-pad,b.w+2,b.h+2],lines(p))
@@ -32,7 +32,7 @@ export function diagram(p,s,opts={}){
   if(!opts.photo)content+=p.faces.filter(f=>f.role==='glue').map(f=>'<path d="'+line(f.p)+'" fill="url(#hatch)"/>').join('')
   if(opts.bleed!==false)content+=layer('BLEED',p.bleed,'#32a477',opts.screen?.95:.49*u,'',true,opts.screen)
   if(opts.safe)content+=layer('SAFE',p.safe,'#a26dca',opts.screen?1:.52*u,[2*u,2*u].join(' '),true,opts.screen)
-  if(opts.cut!==false)content+=layer('CUT',p.cut,'#255bd2',sw,'',true,opts.screen)
+  if(opts.cut!==false)content+=layer('CUT',p.cut.concat(p.slits||[]),'#255bd2',sw,'',true,opts.screen)
   if(opts.fold!==false)content+=layer('CREASE',p.folds,'#ed5e53',ct,[5*u,3*u].join(' '),false,opts.screen)
   if(opts.active!=null&&p.faces[opts.active])content+='<path d="'+line(p.faces[opts.active].p)+'" fill="#3374ff30" stroke="#2656ee" stroke-width="'+u+'"/>'
   if(opts.screen)content+=p.faces.map((f,i)=>'<path data-face="'+i+'" d="'+line(f.p)+'" fill="transparent"><title>'+faceNames[f.role]+' · '+(i+1)+'</title></path>').join('')

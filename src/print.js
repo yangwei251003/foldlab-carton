@@ -90,24 +90,17 @@ function drawFront(c,s,f,w,h,img){
   }
   c.restore()
 }
-function grainTexture(s){
-  const a=canvas(300,300),c=a.getContext('2d'),data=c.createImageData(300,300),random=rnd()
-  for(let i=0;i<90000;i++){
-    let v=(random()-.5)*2
-    if(s.paper==='linen')v+=.65*Math.sin(i%300*pi/3)+.54*Math.sin(Math.floor(i/300)*pi/3)
-    if(s.paper==='silk')v+=.28*Math.sin(Math.floor(i/300)*pi/2)
-    data.data.set([v>0?255:0,v>0?252:0,v>0?240:0,Math.abs(v)*(s.paper==='kraft'?32:s.paper==='gloss'?5:17)],4*i)
-  }
-  c.putImageData(data,0,0)
-  return a
-}
-export function paint(p,s,img,max=2550,grain=true){
+// No baked light or simulated substrate noise in RGB alignment proofs.
+// Reuse the same artwork transforms for the spot-effect coverage plate.
+const localArtwork=new WeakMap()
+export function paint(p,s,img,max=2550,mask=false){
   const b=p.b,sc=Math.min(max/Math.max(b.w,b.h),16),a=canvas(b.w*sc,b.h*sc),c=a.getContext('2d')
+  if(img&&!mask)localArtwork.set(a,img)
   c.fillStyle=s.color;c.fillRect(0,0,a.width,a.height)
   c.scale(a.width/b.w,a.height/b.h);c.translate(-b.x,-b.y)
   for(const f of p.faces){
     const {x,y,w,h}=bounds([f.p]),u=Math.min(w,h)
-    c.save();c.beginPath();path(c,f.p);c.clip()
+    c.save();c.beginPath();path(c,f.p);for(const h of f.holes)path(c,h);c.clip('evenodd')
     c.translate(x,y)
     // The outer print of the near and far walls turns over with the tray.
     const pyramid=s.id.startsWith('PY'),wall=f.role==='side'||f.role==='front'
@@ -121,13 +114,15 @@ export function paint(p,s,img,max=2550,grain=true){
     const fw=Math.abs(turn)===1?h:w,fh=Math.abs(turn)===1?w:h
     c.fillStyle=c.strokeStyle=s.ink
     const face=['front','hero','side','back'].includes(f.role)
-    if(f.role==='glue'){c.fillStyle='#dbc7a6';c.fillRect(0,0,w,h)}
+    if(f.role==='glue'){c.fillStyle=mask?'#000':'#dbc7a6';c.fillRect(0,0,w,h)}
     if(s.art==='mountain'&&face&&p.kind!=='wrap')mountains(c,s,f,fw,fh)
     if(s.art==='bloom'&&face)bloom(c,s,fw,fh,false)
+    if(f.role==='twist'&&['mountain','bloom'].includes(s.art)){
+      c.lineWidth=u*.003;c.globalAlpha=.70
+      for(let i=0;i<12;i++){c.beginPath();c.moveTo(0,h);c.quadraticCurveTo(.67*w,h*(.15+i*.067),w,0);c.stroke()}
+      c.globalAlpha=1
+    }
     if(f.role==='petal'&&['mountain','bloom'].includes(s.art)){
-      const grad=c.createLinearGradient(0,h*.2,w,h*.7)
-      grad.addColorStop(0,'rgba(255,255,216,.18)');grad.addColorStop(.48,'rgba(255,255,216,.025)');grad.addColorStop(1,'rgba(0,0,0,.26)')
-      c.fillStyle=grad;c.fillRect(0,0,w,h)
       c.fillStyle=c.strokeStyle=s.ink;c.lineWidth=u*.0038
       if(s.art==='bloom')bloom(c,s,w,h,true)
       else{
@@ -148,6 +143,19 @@ export function paint(p,s,img,max=2550,grain=true){
       else drawFront(c,s,f,fw,fh,img)
     c.restore()
   }
-  if(grain){c.resetTransform();c.fillStyle=c.createPattern(grainTexture(s),'repeat');c.fillRect(0,0,a.width,a.height)}
   return a
+}
+export function spotCoverage(p,s,proof,max=2048){
+  let mark=localArtwork.get(proof)
+  if(mark&&s.art==='custom'){
+    // Preserve alpha for black artwork on a dark substrate.
+    const k=Math.min(1,max/Math.max(mark.width,mark.height))
+    const plate=canvas(mark.width*k,mark.height*k),ctx=plate.getContext('2d')
+    ctx.drawImage(mark,0,0,plate.width,plate.height)
+    ctx.globalCompositeOperation='source-in'
+    ctx.fillStyle='#fff'
+    ctx.fillRect(0,0,plate.width,plate.height)
+    mark=plate
+  }
+  return paint(p,{...s,color:'#000',ink:'#fff'},mark,max,true)
 }

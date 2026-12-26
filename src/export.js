@@ -1,3 +1,4 @@
+import {lockReview} from './lock-review.js'
 import {zipSync,strToU8} from 'fflate'
 import {round} from './catalog.js'
 import {esc,svg,artwork,diagram,petalFigure} from './drawing.js'
@@ -10,8 +11,8 @@ export function dxf(p){
   g(0,'TABLE',2,'LAYER',5,'2',330,'0',100,'AcDbSymbolTable',70,3)
   for(const [name,color] of [['0',7],['CUT',5],['CREASE',1]])g(0,'LAYER',5,(32+color).toString(16).toUpperCase(),330,'2',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,color,6,'CONTINUOUS')
   g(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES')
-  for(let layer of ['CUT','CREASE'])for(let poly of layer==='CUT'?p.cut:p.folds){
-    g(0,'LWPOLYLINE',5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,poly.length,70,layer==='CUT'?1:0)
+  for(let layer of ['CUT','CREASE'])for(let poly of layer==='CUT'?p.cut.concat(p.slits||[]):p.folds){
+    g(0,'LWPOLYLINE',5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,poly.length,70,layer==='CUT'&&poly.length>2?1:0)
     for(let [x,y] of poly)g(10,round(x-p.b.x,5),20,round(p.b.b-y,5))
   }
   g(0,'ENDSEC',0,'EOF')
@@ -39,8 +40,8 @@ export function pdf(parts,tile=false){
       }
       for(let k=0;k<2;k++){
         data+=k?'/OC /CR BDC\n1 0 0 RG '+(tile?'[2 1] 0 d':'')+'\n':'/OC /CT BDC\n0 0 1 RG\n'
-        for(const poly of k?p.folds:p.cut){
-          data+=poly.map(([x,y],i)=>X(x)+' '+Y(y)+(i?' l':' m')).join('\n')+(k?' S\n':' h S\n')
+        for(const poly of k?p.folds:p.cut.concat(p.slits||[])){
+          data+=poly.map(([x,y],i)=>X(x)+' '+Y(y)+(i?' l':' m')).join('\n')+(k||poly.length===2?' S\n':' h S\n')
         }
         data+='EMC\n'
       }
@@ -57,15 +58,27 @@ export function pdf(parts,tile=false){
   const pos=out.length
   return out+xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n'
 }
-export const json=s=>JSON.stringify({app:'FoldLab',version:1,settings:s},null,2)
+export const json=s=>JSON.stringify({app:'FoldLab',version:2,settings:s},null,2)
 const basis={make:'制造尺寸',inner:'内尺寸估算',outer:'外尺寸估算'}
 export const dimText=arr=>arr.map(x=>round(x,2)).join(' × ')
+export const results={pending:'未试样',hold:'暂时挂住',pass:'手工试锁通过',loose:'松脱',tear:'槽根开裂',tight:'插入困难'}
+export const finishes={ink:'普通印色',foil:'局部烫金',uv:'局部光油',emboss:'压凸'}
+export const films={paper:'原纸',matte:'哑膜',gloss:'亮膜'}
+export function fitNotes(m){
+ const rows=m.parts.flatMap(p=>(p.fit||[]).map(r=>'<li>'+esc(p.name)+'　'+esc(r)+'</li>'))
+ return (m.d.clear?'<p>扣除局部叠层后的保守净空约 <b>'+dimText(m.d.clear)+'</b> mm，异形产品请复测。</p>':'')+(rows.length?'<h3>结构补偿与避让</h3><ul>'+rows.join('')+'</ul>':'')
+}
+export function record(m){
+ const s=m.s
+ return '<h3>实纸试锁记录</h3><p>手工记录　'+(results[s.trial]||results.pending)+'　实测槽宽 '+(s.measuredSlot||'____')+' mm　开合 '+(s.cycles||'____')+' 次</p><p>纸批、纹向、拉脱力及现象　'+(esc(s.testNote)||'______________________________________')+'</p>'
+}
 export function spec(m){
   const {s,d,c,parts}=m,q=parts[0].pet
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>FoldLab · '+esc(s.title)+'</title><style>body{margin:34px auto;max-width:850px;font:14px/1.68 "Microsoft YaHei",sans-serif;color:#243041;padding:0 24px}h1{font-size:25px;margin:8px 0}h2{font-size:18px}small,b{color:#2357bf}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccd5e0;padding:7px;text-align:left}svg.drawing{width:100%;height:auto;max-height:158mm}svg.petdraw{width:72mm;float:right}section{clear:both;break-before:page}li{margin:5px 0}footer{border-top:1px solid #bbb;margin-top:18px;padding-top:15px}</style><body><small>FOLDLAB　/　结构打样工单　·　单位 mm</small><h1>'+esc(s.title)+'</h1>'+
    '<b>'+c.id+'　'+c.name+'　/　'+basis[s.basis]+'　/　'+(m.blocked?'待修改':'待白样确认')+'</b><p>'+c.note+'</p>'+
    '<table><tr><th>'+(c.n?'边长 × 2 倍内切半径 × 高':'长 × 宽 × 高')+'</th><th>压痕中心距</th><th>估计内尺寸</th><th>估计外尺寸</th></tr><tr><td>主坯基准</td><td>'+dimText(d.make)+'</td><td>'+dimText(d.inner)+'</td><td>'+dimText(d.outer)+'</td></tr></table>'+
    '<p>实测纸厚输入 '+s.t+'　换算系数 '+s.comp+'　出血 '+s.bleed+'　安全边距 '+s.safe+'　纸张 '+s.stockW+' × '+s.stockH+'　数量 '+s.qty+'</p>'+
+   fitNotes(m)+'<p>效果预览　'+esc(films[s.coating]||'原纸')+' · '+esc(finishes[s.finish]||'印色')+'。包内如有 spot-reference，白色区域为拟加工部位，供对位参考。另行制作矢量专版、核对套准与最细线宽。</p>'+
    (q?petalFigure(parts[0],s)+'<h2>锁点与切口</h2><p>定位角 '+q.alpha+'°，相邻盖片的平面旋转角 '+q.beta+'°。锁点至折线 '+round(q.R)+'，锁点到槽口中心 '+round(q.len)+'，槽宽 '+s.slot+'，根部半径 '+round(s.slot/2)+'，槽轴与顶边平行线夹角 '+s.angle+'°。理论对心误差 '+round(lockError(m),5)+'。切口为本项目试样参数，请用实际纸张做松、中、紧三档验证。</p>':'')+
    (parts[0].roll?'<p>卷边桥宽 '+round(parts[0].roll.span,2)+'，舌宽 '+round(parts[0].roll.tabWidth,2)+'，底槽 '+dimText([parts[0].roll.slotLength,parts[0].roll.slotWidth])+'，共四处。请核对窄槽清废和锁舌凸出量。</p>':'')+
    '<h2>试样与复核</h2><ul>'+m.issues.map(x=>'<li>'+esc(x.text)+'</li>').join('')+
@@ -74,6 +87,7 @@ export function spec(m){
    '<li>尺寸估算按单层中面简化，异形盒和多层处另量净空。对齐纸纹、楞向，复核压痕线厚和底模槽宽。结构线不印刷，RGB 效果稿不作印刷分色文件。</li>'+
    '<li>量产前由制版厂确认刀缝补偿、糊口留白、出血、排废和搭桥，先签实物白样再开刀模。</li></ul>'+
    '<footer>纸张批次 __________　纹向 ______　样件内尺 ______________　复核 __________　日期 __________</footer>'+
+   (m.lock?'<section>'+lockReview(m)+record(m)+'</section>':'')+
    parts.map((p,i)=>'<section><small>PART 0'+(i+1)+'　/　标注稿仅供核对</small><h2>'+p.name+'　'+dimText([p.b.w,p.b.h])+' mm</h2>'+diagram(p,s,{safe:true})+
    '<p>蓝色实线裁切，红色虚线压痕，绿色出血，紫色安全线，斜纹标出糊耳。</p><p>净用纸 '+round(p.netArea/1e6,5)+' m²　刀线 '+round(p.knife,2)+' mm　压线 '+round(p.crease,2)+' mm</p>'+
    '<p>矩形单向试排 '+p.nest.nx+' × '+p.nest.ny+'，'+(p.nest.rot?'转 90°':'原方向')+'，'+(p.nest.count?'每张 '+p.nest.count+' 件，最少 '+p.nest.sheets+' 张（未计损耗）':'当前纸张放不下')+'。</p></section>').join('')+'</body></html>'
@@ -84,10 +98,11 @@ export function coordinates(p){
     rows.push([layer,k+1,i+1,round(x-p.b.x,5),round(p.b.b-y,5),round(u-p.b.x,5),round(p.b.b-v,5),round(Math.hypot(u-x,v-y),5),f?round(f.deg,3):'',f?faceNames[f.role]+' '+(f.idx+1):''])
   }
   p.cut.forEach((path,k)=>path.forEach((a,i)=>segment('CUT',k,i,a,path[(i+1)%path.length])))
-  p.faces.filter(f=>f.axis&&f.deg).forEach((f,i)=>segment('CREASE',i,0,...f.axis,f))
+  ;(p.slits||[]).forEach((path,i)=>segment('CUT',p.cut.length+i,0,...path))
+  p.faces.filter(f=>f.axis&&f.deg).concat(p.auxFolds||[]).forEach((f,i)=>segment('CREASE',i,0,...f.axis,f))
   return '\uFEFF'+rows.map(row=>row.join(',')).join('\r\n')
 }
-export function packet(m,proofs=[],png=null){
+export function packet(m,proofs=[],png=null,masks=[]){
   if(m.blocked)throw Error('请先处理结构冲突')
   const out={'project.fold.json':strToU8(json(m.s)),'read-first.html':strToU8(spec(m)),'die-1to1.pdf':strToU8(pdf(m.parts)),'sample-A4.pdf':strToU8(pdf(m.parts,true))}
   m.parts.forEach((p,i)=>{
@@ -95,6 +110,7 @@ export function packet(m,proofs=[],png=null){
     out[root+'-die.svg']=strToU8(svg(p));out[root+'-die.dxf']=strToU8(dxf(p))
     out[root+'-coordinates.csv']=strToU8(coordinates(p))
     out[root+'-dimensions.svg']=strToU8(diagram(p,m.s,{safe:true}))
+    if(masks[i])out[root+'-spot-reference.png']=masks[i]
     if(proofs[i])out[root+'-proof-RGB.svg']=strToU8(artwork(p,m.s,proofs[i]))
   })
   if(png)out['preview.png']=png
